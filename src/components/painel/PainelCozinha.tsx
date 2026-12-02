@@ -278,23 +278,31 @@ export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial }: { tena
 
       {/* Ticket para a impressora térmica (só aparece na impressão) */}
       {imprimindo && (
-        <div className="ticket" style={{ width: papel === 58 ? "48mm" : "72mm" }}>
+        <div
+          className="ticket"
+          style={{ width: papel === 58 ? "46mm" : "68mm", padding: "2mm 3mm 0 3mm", minHeight: "75mm", boxSizing: "content-box" }}
+        >
           <style>{`@media print { @page { size: ${papel}mm auto; margin: 2mm; } }`}</style>
-          <p style={{ textAlign: "center", fontWeight: 700 }}>{nomeEstabelecimento}</p>
-          <p style={{ textAlign: "center", fontSize: 22, fontWeight: 800, margin: "4px 0" }}>{imprimindo.mesa}</p>
-          <p style={{ textAlign: "center" }}>
+          <p style={{ textAlign: "center", fontWeight: 700, fontSize: 14 }}>{nomeEstabelecimento}</p>
+          <p style={{ textAlign: "center", fontSize: papel === 58 ? 30 : 40, fontWeight: 900, margin: "8px 0 4px", lineHeight: 1.1 }}>{imprimindo.mesa}</p>
+          <p style={{ textAlign: "center", fontSize: 15, fontWeight: 700 }}>
             {new Date(imprimindo.criado_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
             {imprimindo.garcom ? ` · ${imprimindo.garcom}` : ""}
           </p>
-          <p>--------------------------------</p>
+          <div style={{ borderTop: "2px dashed #000", margin: "10px 0" }} />
           {imprimindo.itens.map((i, k) => (
-            <div key={k} style={{ margin: "4px 0" }}>
-              <div style={{ fontSize: 16, fontWeight: 700 }}>{i.quantidade}x {i.nome}</div>
-              {i.observacao && <div>  &gt; {i.observacao}</div>}
+            <div key={k} style={{ margin: "10px 0" }}>
+              <div style={{ fontSize: papel === 58 ? 20 : 26, fontWeight: 900, lineHeight: 1.2 }}>
+                {i.quantidade}x {i.nome}
+              </div>
+              {i.observacao && <div style={{ fontSize: 18, fontWeight: 700, marginTop: 2 }}>&gt;&gt; {i.observacao}</div>}
             </div>
           ))}
-          {imprimindo.observacao && <p>OBS: {imprimindo.observacao}</p>}
-          <p>--------------------------------</p>
+          {imprimindo.observacao && <p style={{ fontSize: 18, fontWeight: 700, marginTop: 8 }}>OBS: {imprimindo.observacao}</p>}
+          <div style={{ borderTop: "2px dashed #000", margin: "10px 0" }} />
+          <p style={{ textAlign: "center", fontSize: 13 }}>{imprimindo.itens.reduce((s, i) => s + i.quantidade, 0)} item(ns)</p>
+          {/* espaço em branco no fim: o papel não sai curto demais e o corte não pega o texto */}
+          <div style={{ height: "12mm" }} />
         </div>
       )}
     </main>
