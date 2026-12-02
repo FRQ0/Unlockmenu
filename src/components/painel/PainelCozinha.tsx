@@ -39,6 +39,9 @@ export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial }: { tena
   const conhecidos = useRef(new Set(inicial.map((p) => p.id)));
   const fila = useRef<Pedido[]>([]);
   const autoRef = useRef(false);
+  const [ultimaImpressao, setUltimaImpressao] = useState<string | null>(null);
+  const [impressas, setImpressas] = useState(0);
+  const [escondida, setEscondida] = useState(false);
 
   useEffect(() => {
     setSomJaUsado(somFoiAtivadoAntes());
@@ -63,6 +66,8 @@ export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial }: { tena
     if (!imprimindo) return;
     const t = setTimeout(() => {
       window.print();
+      setUltimaImpressao(new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }));
+      setImpressas((n) => n + 1);
       setImprimindo(null);
       setTimeout(imprimirProximo, 300);
     }, 150);
@@ -111,11 +116,18 @@ export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial }: { tena
       canal.on("postgres_changes", { event: "*", schema: "public", table: "orders", filter: `tenant_id=eq.${tenantId}` }, agendar).subscribe((s) => setOnline(s === "SUBSCRIBED"));
     })();
     const poll = setInterval(recarregar, 10_000);
+    // janela escondida/minimizada: o Chrome adormece a página; ao voltar, busca na hora
+    const vis = () => {
+      setEscondida(document.visibilityState !== "visible");
+      if (document.visibilityState === "visible") recarregar();
+    };
+    document.addEventListener("visibilitychange", vis);
     const renovar = setInterval(autenticarRealtime, 45 * 60_000);
     return () => {
       vivo = false;
       clearInterval(poll);
       clearInterval(renovar);
+      document.removeEventListener("visibilitychange", vis);
       sb.removeChannel(canal);
     };
   }, [tenantId, recarregar]);
@@ -161,6 +173,16 @@ export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial }: { tena
           <button onClick={() => setGuia(true)} className="btn-secundario"><CircleHelp className="h-4 w-4" /> Impressora</button>
         </div>
       </div>
+      {autoPrint && (
+        <p className="mt-3 rounded-xl bg-estado-verde/10 p-3 text-sm font-semibold text-estado-verde">
+          Impressão automática ligada{ultimaImpressao ? ` · última às ${ultimaImpressao} (${impressas} hoje)` : " · aguardando o próximo pedido"}. Deixe esta janela aberta e sem minimizar.
+        </p>
+      )}
+      {autoPrint && escondida && (
+        <p className="mt-2 rounded-xl bg-estado-laranja/15 p-3 text-sm font-semibold text-estado-laranja">
+          Esta janela está escondida: o Chrome pode segurar a impressão até ela voltar para a frente.
+        </p>
+      )}
       {erro && <p role="alert" className="mt-3 rounded-xl bg-estado-vermelho/10 p-3 text-sm font-semibold text-estado-vermelho">{erro}</p>}
 
       {/* celular: uma coluna por vez, em abas */}
@@ -257,7 +279,7 @@ export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial }: { tena
                   <li>Ligue a impressora no USB e instale o driver do fabricante (Elgin, Epson, Bematech, Knup...).</li>
                   <li>Nas configurações da impressora, escolha o papel de 80 mm (ou 58 mm).</li>
                   <li>Deixe ela como <strong>impressora padrão</strong> do computador.</li>
-                  <li>Crie um atalho do Google Chrome e, em “Destino”, coloque no final: <code className="rounded bg-white px-1">--kiosk-printing</code></li>
+                  <li>Crie um atalho do Google Chrome e, em “Destino”, coloque no final: <code className="break-all rounded bg-white px-1">--kiosk-printing --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling</code></li>
                   <li>Abra o Chrome por esse atalho, entre nesta tela e marque <strong>Imprimir automático</strong>. Cada pedido novo sai sozinho, sem perguntar.</li>
                 </ol>
               </section>
