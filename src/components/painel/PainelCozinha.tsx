@@ -4,7 +4,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChefHat, Check, CircleHelp, Printer, Volume2, Wifi, WifiOff, X } from "lucide-react";
 import { autenticarRealtime, realtimeClient } from "@/lib/supabase/browser";
-import { cronometro, minutosDesde } from "@/lib/format";
+import { minutosDesde } from "@/lib/format";
+import { Cronometro } from "./Cronometro";
 import { acompanharSom, audioPronto, liberarAudio, somFoiAtivadoAntes, tocar } from "./som";
 import { api } from "./api";
 
@@ -54,7 +55,8 @@ export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial, comFicha
     const v = ler("cozinha_autoprint") === "1";
     setAutoPrint(v);
     autoRef.current = v;
-    const t = setInterval(() => setAgora(Date.now()), 1000);
+    // só para saber o que está atrasado (minutos): o relógio de cada pedido se atualiza sozinho
+    const t = setInterval(() => setAgora(Date.now()), 15_000);
     return () => {
       clearInterval(t);
       parar();
@@ -259,7 +261,7 @@ export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial, comFicha
                       <div className={`flex items-center gap-2 px-4 py-2.5 text-white ${atraso ? "bg-estado-vermelho" : c.cor}`}>
                         <span className="text-xl font-extrabold">{p.mesa}</span>
                         <span className="text-xs opacity-90">{p.garcom ? `· ${p.garcom}` : ""}</span>
-                        <span className="ml-auto font-mono text-lg font-bold tabular-nums">{cronometro(p.criado_em, agora)}</span>
+                        <Cronometro desde={p.criado_em} className="ml-auto font-mono text-lg font-bold tabular-nums" />
                       </div>
                       <ul className="space-y-1.5 px-4 py-3">
                         {p.itens.map((i, k) => (

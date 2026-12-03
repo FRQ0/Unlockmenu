@@ -1,8 +1,9 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
-import { BellRing, ChartColumn, ChefHat, LogOut, ScanLine, Ticket, Menu, QrCode, Settings, UtensilsCrossed, Users, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { modoLeveAtual, salvarModoLeve } from "@/lib/modoLeve";
+import { BellRing, ChartColumn, ChefHat, Feather, LogOut, ScanLine, Ticket, Menu, QrCode, Settings, UtensilsCrossed, Users, X } from "lucide-react";
 import { LogoMarca } from "@/components/ui/Marca";
 import { PLANO_NOME, tenantHas, type TenantPlano } from "@/lib/plans";
 import type { Papel } from "@/lib/types";
@@ -18,6 +19,8 @@ export function PainelNav({ tenant, papel, nome, outros }: Props) {
   const path = usePathname();
   const router = useRouter();
   const [aberto, setAberto] = useState(false);
+  const [leve, setLeve] = useState(false);
+  useEffect(() => setLeve(modoLeveAtual()), []);
   const gere = papel === "dono" || papel === "gerente";
 
   const itens = [
@@ -67,6 +70,7 @@ export function PainelNav({ tenant, papel, nome, outros }: Props) {
             <Link
               key={i.href}
               href={i.href}
+              prefetch={false}
               onClick={() => setAberto(false)}
               className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${on ? "bg-areia text-carvao" : "text-papel/75 hover:bg-white/5 hover:text-papel"}`}
             >
@@ -78,6 +82,10 @@ export function PainelNav({ tenant, papel, nome, outros }: Props) {
       <div className="border-t border-white/10 p-4">
         <p className="truncate text-sm font-semibold text-papel">{nome}</p>
         <p className="text-xs capitalize text-papel/60">{papel}</p>
+        <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs font-semibold text-papel/70">
+          <input type="checkbox" checked={leve} onChange={(e) => { setLeve(e.target.checked); salvarModoLeve(e.target.checked); }} className="h-4 w-4 accent-[#C8A574]" />
+          <Feather className="h-3.5 w-3.5" /> Modo leve (computador lento)
+        </label>
         <button onClick={sair} className="mt-3 flex items-center gap-2 text-xs font-semibold text-papel/70 hover:text-papel">
           <LogOut className="h-3.5 w-3.5" /> Sair
         </button>

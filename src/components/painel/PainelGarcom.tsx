@@ -4,7 +4,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bell, BellRing, Check, ClipboardList, Footprints, Receipt, TriangleAlert, Volume2, Wifi, WifiOff } from "lucide-react";
 import { autenticarRealtime, realtimeClient } from "@/lib/supabase/browser";
-import { cronometro, minutosDesde } from "@/lib/format";
+import { minutosDesde } from "@/lib/format";
+import { Cronometro } from "./Cronometro";
 import { acompanharSom, audioPronto, liberarAudio, somFoiAtivadoAntes, tocar } from "./som";
 import { Comanda, type CategoriaComanda, type ProdutoComanda } from "./Comanda";
 import { ContaMesa } from "./ContaMesa";
@@ -62,7 +63,8 @@ export function PainelGarcom({ tenantId, inicial, recursos, alertaMinutos, geren
 
   // relógio do cronômetro
   useEffect(() => {
-    const t = setInterval(() => setAgora(Date.now()), 1000);
+    // só para alertas de atraso (minutos): os relógios se atualizam sozinhos
+    const t = setInterval(() => setAgora(Date.now()), 15_000);
     return () => clearInterval(t);
   }, []);
 
@@ -354,7 +356,7 @@ export function PainelGarcom({ tenantId, inicial, recursos, alertaMinutos, geren
                       <p className="text-lg font-extrabold leading-tight">{nomeMesa.get(c.table_id)}</p>
                       <p className="text-xs font-semibold opacity-90">{c.tipo === "conta" ? "Pediu a conta" : "Chamando garçom"}</p>
                     </div>
-                    <span className="font-mono text-lg font-bold tabular-nums">{cronometro(c.criado_em, agora)}</span>
+                    <Cronometro desde={c.criado_em} className="font-mono text-lg font-bold tabular-nums" />
                   </div>
                   <div className="flex items-center gap-2 p-3">
                     {c.status === "a_caminho" ? (
@@ -416,7 +418,7 @@ export function PainelGarcom({ tenantId, inicial, recursos, alertaMinutos, geren
                   <button onClick={() => setSelecionada(m.id)} className={`flex aspect-square w-full flex-col justify-between rounded-2xl p-3 text-left transition active:scale-95 ${cor}`}>
                     <span className="text-lg font-extrabold leading-none">{m.nome.replace(/^Mesa\s*/i, "")}</span>
                     <span className="text-[11px] font-semibold opacity-90">
-                      {c ? (c.status === "a_caminho" ? "A caminho" : cronometro(c.criado_em, agora)) : m.ocupada ? "Ocupada" : "Livre"}
+                      {c ? (c.status === "a_caminho" ? "A caminho" : <Cronometro desde={c.criado_em} />) : m.ocupada ? "Ocupada" : "Livre"}
                     </span>
                   </button>
                 </li>

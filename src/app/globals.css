@@ -63,3 +63,15 @@ body {
 /* espaço da barra do iPhone (home indicator) em barras e janelas presas embaixo */
 .pb-seguro { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
 .pt-seguro { padding-top: max(.75rem, env(safe-area-inset-top)); }
+
+/* Modo leve (computador antigo): nada de sombra, animação, transparência com desfoque ou rolagem suave */
+html.leve { scroll-behavior: auto; }
+html.leve *, html.leve *::before, html.leve *::after {
+  box-shadow: none !important;
+  text-shadow: none !important;
+  backdrop-filter: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+html.leve *:not(.animate-spin) { animation: none !important; }
+html.leve .card { border: 1px solid #E7E3DC; }
