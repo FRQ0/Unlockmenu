@@ -1,9 +1,9 @@
 "use client";
 // Caixa do fim de semana: toca nos produtos, recebe (Pix/débito/crédito/dinheiro) e imprime
 // uma ficha por item, cada uma com código e QR que só vale uma vez.
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import QRCode from "qrcode";
-import { CheckCircle2, Loader2, Minus, Plus, Printer, Receipt, Trash2, X } from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronUp, Loader2, Minus, Plus, Printer, Receipt, Trash2, X } from "lucide-react";
 import { preco } from "@/lib/format";
 import { api } from "./api";
 import { Pagamento, type PagamentoInput, type PixConfig } from "./Pagamento";
@@ -89,6 +89,24 @@ export function CaixaFichas({
       setStatus("demorando");
     }
   }
+
+  // notebook sem mouse: categorias todas visíveis (sem arrastar pro lado) e botões grandes para subir/descer
+  const caixaRef = useRef<HTMLDivElement>(null);
+  const [rolagem, setRolagem] = useState({ sobe: false, desce: false });
+  const medir = useCallback(() => {
+    const el = caixaRef.current;
+    if (!el) return;
+    setRolagem({ sobe: el.scrollTop > 4, desce: el.scrollTop + el.clientHeight < el.scrollHeight - 4 });
+  }, []);
+  const rolar = (dir: 1 | -1) => {
+    const el = caixaRef.current;
+    if (el) el.scrollBy({ top: dir * el.clientHeight * 0.8, behavior: "smooth" });
+  };
+  useEffect(() => {
+    medir();
+    window.addEventListener("resize", medir);
+    return () => window.removeEventListener("resize", medir);
+  }, [medir, aba]);
 
   const porId = useMemo(() => new Map(produtos.map((p) => [p.id, p])), [produtos]);
   const itens = Object.entries(carrinho).filter(([, q]) => q > 0);
@@ -179,13 +197,15 @@ export function CaixaFichas({
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[1fr_340px]">
         <section className="min-w-0">
-          <nav className="no-scrollbar -mx-3 flex gap-2 overflow-x-auto px-3 pb-2">
+          <nav className="no-scrollbar -mx-3 flex gap-2 overflow-x-auto px-3 pb-2 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
             {[...categorias, { id: "__todos", nome: "Todos" }].map((c) => (
-              <button key={c.id} onClick={() => setAba(c.id)} className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold ${aba === c.id ? "bg-carvao text-papel" : "bg-white shadow-suave"}`}>
+              <button key={c.id} onClick={() => { setAba(c.id); caixaRef.current?.scrollTo({ top: 0 }); }} className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold sm:px-5 sm:py-3 sm:text-base ${aba === c.id ? "bg-carvao text-papel" : "bg-white shadow-suave"}`}>
                 {c.nome}
               </button>
             ))}
           </nav>
+          <div className="relative">
+          <div ref={caixaRef} onScroll={medir} className="lg:max-h-[calc(100dvh-260px)] lg:overflow-y-auto lg:pr-1">
           <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
             {lista.map((p) => {
               const q = carrinho[p.id] ?? 0;
@@ -204,6 +224,15 @@ export function CaixaFichas({
               );
             })}
           </ul>
+          </div>
+          </div>
+          {/* computador: subir/descer com um clique (touchpad sem rolagem) */}
+          {(rolagem.sobe || rolagem.desce) && (
+            <div className="mt-2 hidden grid-cols-2 gap-2 lg:grid">
+              <button onClick={() => rolar(-1)} disabled={!rolagem.sobe} className="btn-secundario py-4 text-base disabled:opacity-30"><ChevronUp className="h-6 w-6" /> Subir</button>
+              <button onClick={() => rolar(1)} disabled={!rolagem.desce} className="btn-secundario py-4 text-base disabled:opacity-30"><ChevronDown className="h-6 w-6" /> Ver mais</button>
+            </div>
+          )}
         </section>
 
         <aside id="venda" className="card h-fit scroll-mt-20 p-4 lg:sticky lg:top-4">

@@ -138,7 +138,7 @@ export function Comanda({
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-grafite" />
           <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar prato..." className="campo pl-9" maxLength={60} />
         </label>
-        <nav className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
+        <nav className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
           {[{ id: "__todos", nome: "Todos" }, ...categorias].map((c) => (
             <button key={c.id} onClick={() => setAba(c.id)} className={`shrink-0 rounded-full px-4 py-1.5 text-sm font-semibold ${aba === c.id ? "bg-carvao text-papel" : "bg-white shadow-suave"}`}>
               {c.nome}
