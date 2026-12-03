@@ -351,3 +351,22 @@ select public.t_expect_eq($q$select count(*) from public.sessions where table_id
 select public.t_as('00000000-0000-0000-0000-0000000000a3');
 select public.t_expect_error($q$select public.liberar_mesa('aaaaaaaa-3333-0000-0000-000000000009')$q$, 'permissão', 'cozinha não libera mesa');
 reset role;
+
+-- ---------------------------------------------------------------------------
+-- 11. Conta separada por cliente e fichas na impressora da cozinha
+-- ---------------------------------------------------------------------------
+set role authenticated;
+select public.t_as('00000000-0000-0000-0000-0000000000a2');
+select public.t_ok($q$select public.criar_pedido('aaaaaaaa-3333-0000-0000-000000000009', '[{"product_id":"aaaaaaaa-2222-0000-0000-000000000002","quantidade":1,"cliente":" João "},{"product_id":"aaaaaaaa-2222-0000-0000-000000000002","quantidade":2,"cliente":"Maria"}]')$q$, 'pedido com nome por item');
+select public.t_expect_eq($q$select count(*) from public.order_items where cliente = 'João'$q$, 1, 'nome do cliente salvo sem espaços');
+select public.t_expect_error($q$select public.criar_pedido('aaaaaaaa-3333-0000-0000-000000000009', '[{"product_id":"aaaaaaaa-2222-0000-0000-000000000002","quantidade":1,"cliente":"Nome muito comprido que passa de trinta letras"}]')$q$, 'item_invalido', 'nome grande demais é recusado');
+select public.t_ok($q$select public.registrar_pagamento_mesa('aaaaaaaa-3333-0000-0000-000000000009', '[{"metodo":"pix","valor":14,"cliente":"João"}]')$q$, 'João paga a parte dele');
+select public.t_expect_eq($q$select count(*) from public.pagamentos where cliente = 'João' and valor = 14$q$, 1, 'pagamento fica com o nome do cliente');
+select public.t_expect_eq($q$select count(*) from public.vender_fichas('[{"product_id":"aaaaaaaa-2222-0000-0000-000000000002","quantidade":2}]', '[{"metodo":"pix","valor":28}]')$q$, 2, 'venda para imprimir na cozinha');
+select public.t_ok($q$select public.mandar_fichas_para_cozinha((select id from public.vendas where total = 28 order by criado_em desc limit 1))$q$, 'caixa manda fichas para a cozinha');
+select public.t_as('00000000-0000-0000-0000-0000000000a3');
+select public.t_expect_error($q$select public.mandar_fichas_para_cozinha((select id from public.vendas where total = 28 order by criado_em desc limit 1))$q$, 'permissão', 'cozinha não cria pedido de impressão');
+select public.t_expect_eq($q$select count(*) from public.pegar_fichas_para_imprimir('aaaaaaaa-0000-0000-0000-000000000000')$q$, 2, 'cozinha pega as 2 fichas');
+select public.t_expect_eq($q$select count(*) from public.pegar_fichas_para_imprimir('aaaaaaaa-0000-0000-0000-000000000000')$q$, 0, 'não imprime em dobro');
+select public.t_expect_error($q$select public.pegar_fichas_para_imprimir('bbbbbbbb-0000-0000-0000-000000000000')$q$, 'permissão', 'não pega fichas de outro estabelecimento');
+reset role;

@@ -10,8 +10,8 @@ import { deeplinkTap } from "@/lib/infinitepay";
 import { api } from "./api";
 
 export type PixConfig = { chave: string; nome: string; cidade: string } | null;
-export type PagamentoInput = { metodo: "pix" | "debito" | "credito" | "dinheiro"; valor: number; recebido?: number; cobranca_id?: string };
-export type InfinitePayCfg = { origem: "mesa" | "fichas"; tableId?: string } | null;
+export type PagamentoInput = { metodo: "pix" | "debito" | "credito" | "dinheiro"; valor: number; recebido?: number; cobranca_id?: string; cliente?: string };
+export type InfinitePayCfg = { origem: "mesa" | "fichas"; tableId?: string; cliente?: string } | null;
 // Abas: "cartao" cobra de verdade pelo app InfinitePay (ou, escondido, só anota um cartão de outra maquininha)
 type Metodo = "cartao" | "pix" | "link" | "dinheiro";
 
@@ -109,6 +109,7 @@ export function Pagamento({
       origem: infinitepay!.origem,
       tipo,
       ...(infinitepay!.tableId ? { table_id: infinitepay!.tableId } : {}),
+      ...(infinitepay!.cliente ? { cliente: infinitepay!.cliente } : {}),
       valor,
       ...(tipo === "tap" ? { metodo: cartaoTap, parcelas: cartaoTap === "credito" ? parcelas : 1 } : {}),
     });

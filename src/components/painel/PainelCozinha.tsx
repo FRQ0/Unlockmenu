@@ -8,7 +8,11 @@ import { cronometro, minutosDesde } from "@/lib/format";
 import { acompanharSom, audioPronto, liberarAudio, somFoiAtivadoAntes, tocar } from "./som";
 import { api } from "./api";
 
-type Item = { nome: string; quantidade: number; preco: number; observacao: string | null };
+type Item = { nome: string; quantidade: number; preco: number; observacao: string | null; cliente?: string | null };
+// ficha vendida no caixa que sai na impressora da cozinha
+type FichaJob = { tipo: "ficha"; codigo: string; nome: string; criado_em: string; qr: string; n: number; de: number };
+type Job = Pedido | FichaJob;
+const ehFicha = (j: Job): j is FichaJob => "tipo" in j && j.tipo === "ficha";
 type Pedido = { id: string; table_id: string; mesa: string; status: "novo" | "preparando" | "pronto" | "entregue" | "cancelado"; total: number; observacao: string | null; criado_em: string; garcom: string | null; itens: Item[] };
 
 function ler(k: string) {
@@ -24,20 +28,20 @@ function gravar(k: string, v: string) {
   } catch {}
 }
 
-export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial }: { tenantId: string; nomeEstabelecimento: string; inicial: Pedido[] }) {
+export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial, comFichas = false }: { tenantId: string; nomeEstabelecimento: string; inicial: Pedido[]; comFichas?: boolean }) {
   const [pedidos, setPedidos] = useState<Pedido[]>(inicial);
   const [agora, setAgora] = useState(() => Date.now());
   const [online, setOnline] = useState(true);
   const [somOn, setSomOn] = useState(false);
   const [somJaUsado, setSomJaUsado] = useState(false);
   const [autoPrint, setAutoPrint] = useState(false);
-  const [imprimindo, setImprimindo] = useState<Pedido | null>(null);
+  const [imprimindo, setImprimindo] = useState<Job | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [guia, setGuia] = useState(false);
   const [papel, setPapel] = useState<58 | 80>(80);
   const [colunaCelular, setColunaCelular] = useState<"novo" | "preparando" | "pronto">("novo");
   const conhecidos = useRef(new Set(inicial.map((p) => p.id)));
-  const fila = useRef<Pedido[]>([]);
+  const fila = useRef<Job[]>([]);
   const autoRef = useRef(false);
   const [ultimaImpressao, setUltimaImpressao] = useState<string | null>(null);
   const [impressas, setImpressas] = useState(0);
@@ -73,7 +77,7 @@ export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial }: { tena
     }, 150);
     return () => clearTimeout(t);
   }, [imprimindo, imprimirProximo]);
-  const imprimir = useCallback((p: Pedido) => {
+  const imprimir = useCallback((p: Job) => {
     fila.current.push(p);
     setImprimindo((atual) => {
       if (atual) return atual;
@@ -132,6 +136,41 @@ export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial }: { tena
     };
   }, [tenantId, recarregar]);
 
+  // fichas vendidas no caixa (celular) saem aqui, se a impressão automática estiver ligada
+  useEffect(() => {
+    if (!comFichas) return;
+    let ocupado = false;
+    const buscar = async () => {
+      if (!autoRef.current || ocupado) return;
+      ocupado = true;
+      try {
+        const r = await fetch("/api/app/fichas/imprimir", { method: "POST", cache: "no-store" });
+        if (!r.ok) return;
+        const { vendas } = (await r.json()) as { vendas: { criado_em: string; fichas: { codigo: string; nome: string }[] }[] };
+        if (!vendas.length) return;
+        const QRCode = (await import("qrcode")).default;
+        for (const v of vendas) {
+          for (const [k, f] of v.fichas.entries()) {
+            const qr = await QRCode.toDataURL(f.codigo, { margin: 0, width: 220 });
+            imprimir({ tipo: "ficha", codigo: f.codigo, nome: f.nome, criado_em: v.criado_em, qr, n: k + 1, de: v.fichas.length });
+          }
+        }
+      } catch {
+        // sem internet: tenta de novo no próximo ciclo (a venda continua na fila do banco)
+      } finally {
+        ocupado = false;
+      }
+    };
+    buscar();
+    const t = setInterval(buscar, 4000);
+    const vis = () => document.visibilityState === "visible" && buscar();
+    document.addEventListener("visibilitychange", vis);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", vis);
+    };
+  }, [comFichas, imprimir]);
+
   async function mudar(p: Pedido, status: "preparando" | "pronto") {
     setErro(null);
     setPedidos((l) => l.map((x) => (x.id === p.id ? { ...x, status } : x)));
@@ -175,7 +214,7 @@ export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial }: { tena
       </div>
       {autoPrint && (
         <p className="mt-3 rounded-xl bg-estado-verde/10 p-3 text-sm font-semibold text-estado-verde">
-          Impressão automática ligada{ultimaImpressao ? ` · última às ${ultimaImpressao} (${impressas} hoje)` : " · aguardando o próximo pedido"}. Deixe esta janela aberta e sem minimizar.
+          Impressão automática ligada{comFichas ? " (pedidos e fichas do caixa)" : ""}{ultimaImpressao ? ` · última às ${ultimaImpressao} (${impressas} hoje)` : " · aguardando o próximo pedido"}. Deixe esta janela aberta e sem minimizar.
         </p>
       )}
       {autoPrint && escondida && (
@@ -226,6 +265,7 @@ export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial }: { tena
                         {p.itens.map((i, k) => (
                           <li key={k} className="text-lg leading-snug">
                             <strong className="font-extrabold">{i.quantidade}×</strong> {i.nome}
+                            {i.cliente && <span className="ml-1 rounded bg-areia/30 px-1.5 text-sm font-bold">{i.cliente}</span>}
                             {i.observacao && <span className="block text-sm font-bold text-estado-vermelho">→ {i.observacao}</span>}
                           </li>
                         ))}
@@ -300,8 +340,23 @@ export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial }: { tena
         </div>
       )}
 
+      {/* Ficha vendida no caixa: uma por impressão (a impressora corta entre elas) */}
+      {imprimindo && ehFicha(imprimindo) && (
+        <div className="ticket" style={{ width: papel === 58 ? "46mm" : "68mm", padding: "2mm 3mm 0 3mm", boxSizing: "content-box", textAlign: "center" }}>
+          <style>{`@media print { @page { size: ${papel}mm auto; margin: 2mm; } }`}</style>
+          <p style={{ fontWeight: 700, fontSize: 14 }}>{nomeEstabelecimento}</p>
+          <p style={{ fontSize: 13, fontWeight: 700 }}>FICHA · vale 1 item{imprimindo.de > 1 ? ` · ${imprimindo.n}/${imprimindo.de}` : ""}</p>
+          <p style={{ fontSize: papel === 58 ? 22 : 28, fontWeight: 900, margin: "8px 0", lineHeight: 1.15 }}>{imprimindo.nome}</p>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={imprimindo.qr} alt="" style={{ width: "30mm", height: "30mm", margin: "0 auto", display: "block" }} />
+          <p style={{ fontSize: 24, fontWeight: 900, letterSpacing: 4, marginTop: 6 }}>{imprimindo.codigo}</p>
+          <p style={{ fontSize: 13 }}>{new Date(imprimindo.criado_em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</p>
+          <div style={{ height: "10mm" }} />
+        </div>
+      )}
+
       {/* Ticket para a impressora térmica (só aparece na impressão) */}
-      {imprimindo && (
+      {imprimindo && !ehFicha(imprimindo) && (
         <div
           className="ticket"
           style={{ width: papel === 58 ? "46mm" : "68mm", padding: "2mm 3mm 0 3mm", minHeight: "75mm", boxSizing: "content-box" }}
@@ -319,6 +374,7 @@ export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial }: { tena
               <div style={{ fontSize: papel === 58 ? 20 : 26, fontWeight: 900, lineHeight: 1.2 }}>
                 {i.quantidade}x {i.nome}
               </div>
+              {i.cliente && <div style={{ fontSize: 18, fontWeight: 800, marginTop: 2 }}>p/ {i.cliente}</div>}
               {i.observacao && <div style={{ fontSize: 18, fontWeight: 700, marginTop: 2 }}>&gt;&gt; {i.observacao}</div>}
             </div>
           ))}

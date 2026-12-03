@@ -1,8 +1,9 @@
 "use client";
 // Comanda do garçom: escolhe os pratos da mesa, quantidade e observação, e envia para a cozinha.
 // O preço mostrado é só referência: o total oficial é calculado no banco.
-import { useMemo, useState } from "react";
-import { Loader2, Minus, Plus, Search, Send, X } from "lucide-react";
+// Cada item pode ir no nome de uma pessoa da mesa: na hora da conta dá para cobrar cada um separado.
+import { useEffect, useMemo, useState } from "react";
+import { Loader2, Minus, Plus, Search, Send, UserPlus, Users, X } from "lucide-react";
 import { preco } from "@/lib/format";
 import { api } from "./api";
 
@@ -10,6 +11,7 @@ export type ProdutoComanda = { id: string; nome: string; preco: number; categori
 export type CategoriaComanda = { id: string; nome: string };
 
 type Linha = { qtd: number; obs: string };
+const SEP = "\u0001"; // chave = pessoa + SEP + produto
 
 export function Comanda({
   mesa,
@@ -31,6 +33,29 @@ export function Comanda({
   const [obsGeral, setObsGeral] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const [pessoas, setPessoas] = useState<string[]>([]);
+  const [pessoa, setPessoa] = useState(""); // "" = mesa toda (sem nome)
+  const [novoNome, setNovoNome] = useState<string | null>(null);
+
+  // nomes que já pediram nesta mesa
+  useEffect(() => {
+    api<{ pedidos: { itens: { cliente: string | null }[] }[] }>(`/api/app/mesas/${mesa.id}/conta`, "GET")
+      .then((c) => {
+        const nomes = [...new Set(c.pedidos.flatMap((p) => p.itens.map((i) => i.cliente).filter((n): n is string => !!n)))];
+        if (nomes.length) setPessoas((atual) => [...new Set([...nomes, ...atual])]);
+      })
+      .catch(() => {});
+  }, [mesa.id]);
+
+  function adicionarPessoa() {
+    const n = (novoNome ?? "").trim().replace(/\s+/g, " ").slice(0, 30);
+    setNovoNome(null);
+    if (!n) return;
+    const existente = pessoas.find((p) => p.toLowerCase() === n.toLowerCase());
+    if (!existente) setPessoas((l) => [...l, n]);
+    setPessoa(existente ?? n);
+  }
+  const chave = (id: string) => `${pessoa}${SEP}${id}`;
 
   const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "");
   const lista = useMemo(
@@ -38,15 +63,20 @@ export function Comanda({
     [produtos, aba, busca],
   );
   const porId = new Map(produtos.map((p) => [p.id, p]));
-  const escolhidos = Object.entries(itens).filter(([, l]) => l.qtd > 0);
-  const total = escolhidos.reduce((s, [id, l]) => s + (porId.get(id)?.preco ?? 0) * l.qtd, 0);
-  const qtdTotal = escolhidos.reduce((s, [, l]) => s + l.qtd, 0);
+  const escolhidos = Object.entries(itens).filter(([, l]) => l.qtd > 0).map(([k, l]) => {
+    const [quem, id] = k.split(SEP);
+    return { k, quem, id, ...l };
+  });
+  const total = escolhidos.reduce((s, e) => s + (porId.get(e.id)?.preco ?? 0) * e.qtd, 0);
+  const qtdDe = (quem: string) => escolhidos.filter((e) => e.quem === quem).reduce((s, e) => s + e.qtd, 0);
+  const qtdTotal = escolhidos.reduce((s, e) => s + e.qtd, 0);
 
   function somar(id: string, d: number) {
+    const k = chave(id);
     setItens((it) => {
-      const atual = it[id] ?? { qtd: 0, obs: "" };
+      const atual = it[k] ?? { qtd: 0, obs: "" };
       const qtd = Math.max(0, Math.min(50, atual.qtd + d));
-      return { ...it, [id]: { ...atual, qtd } };
+      return { ...it, [k]: { ...atual, qtd } };
     });
   }
 
@@ -56,7 +86,7 @@ export function Comanda({
     try {
       await api("/api/app/pedidos", "POST", {
         table_id: mesa.id,
-        itens: escolhidos.map(([product_id, l]) => ({ product_id, quantidade: l.qtd, ...(l.obs.trim() ? { observacao: l.obs.trim() } : {}) })),
+        itens: escolhidos.map((e) => ({ product_id: e.id, quantidade: e.qtd, ...(e.obs.trim() ? { observacao: e.obs.trim() } : {}), ...(e.quem ? { cliente: e.quem } : {}) })),
         ...(obsGeral.trim() ? { observacao: obsGeral.trim() } : {}),
       });
       navigator.vibrate?.(80);
@@ -78,6 +108,31 @@ export function Comanda({
         <button onClick={onFechar} className="rounded-full p-2" aria-label="Fechar"><X className="h-5 w-5" /></button>
       </header>
 
+      {/* Pra quem é: cada pessoa da mesa com sua conta */}
+      <div className="border-b border-pedra bg-white px-4 py-2">
+        <p className="mb-1 flex items-center gap-1 text-xs font-semibold text-grafite"><Users className="h-3.5 w-3.5" /> Pra quem é? (para separar a conta)</p>
+        <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
+          {["", ...pessoas].map((n) => {
+            const q = qtdDe(n);
+            return (
+              <button key={n || "__mesa"} onClick={() => setPessoa(n)} className={`shrink-0 rounded-full px-4 py-2 text-sm font-bold ${pessoa === n ? "bg-areia text-carvao" : "bg-papel"}`}>
+                {n || "Mesa toda"}{q ? ` · ${q}` : ""}
+              </button>
+            );
+          })}
+          {novoNome === null ? (
+            <button onClick={() => setNovoNome("")} className="flex shrink-0 items-center gap-1 rounded-full border border-dashed border-grafite/40 px-4 py-2 text-sm font-bold text-grafite">
+              <UserPlus className="h-4 w-4" /> Pessoa
+            </button>
+          ) : (
+            <form onSubmit={(e) => { e.preventDefault(); adicionarPessoa(); }} className="flex shrink-0 items-center gap-1">
+              <input autoFocus value={novoNome} onChange={(e) => setNovoNome(e.target.value)} placeholder="Nome" maxLength={30} className="campo w-32 py-1.5" />
+              <button type="submit" className="rounded-full bg-carvao px-3 py-2 text-sm font-bold text-papel">OK</button>
+            </form>
+          )}
+        </div>
+      </div>
+
       <div className="space-y-2 px-4 pt-3">
         <label className="relative block">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-grafite" />
@@ -94,7 +149,8 @@ export function Comanda({
 
       <ul className="flex-1 space-y-2 rolagem px-4 py-3">
         {lista.map((p) => {
-          const l = itens[p.id];
+          const k = chave(p.id);
+          const l = itens[k];
           const q = l?.qtd ?? 0;
           return (
             <li key={p.id} className={`card p-3 ${p.disponivel ? "" : "opacity-50"}`}>
@@ -116,17 +172,17 @@ export function Comanda({
                 )}
               </div>
               {q > 0 &&
-                (obsAberta === p.id || l?.obs ? (
+                (obsAberta === k || l?.obs ? (
                   <input
-                    autoFocus={obsAberta === p.id}
+                    autoFocus={obsAberta === k}
                     value={l?.obs ?? ""}
-                    onChange={(e) => setItens((it) => ({ ...it, [p.id]: { ...(it[p.id] ?? { qtd: 1 }), obs: e.target.value } }))}
+                    onChange={(e) => setItens((it) => ({ ...it, [k]: { ...(it[k] ?? { qtd: 1 }), obs: e.target.value } }))}
                     placeholder="Observação (ex.: sem cebola, ao ponto)"
                     maxLength={200}
                     className="campo mt-2 py-2"
                   />
                 ) : (
-                  <button onClick={() => setObsAberta(p.id)} className="mt-1 text-xs font-semibold text-areia-escura">+ observação</button>
+                  <button onClick={() => setObsAberta(k)} className="mt-1 text-xs font-semibold text-areia-escura">+ observação</button>
                 ))}
             </li>
           );
@@ -136,6 +192,11 @@ export function Comanda({
 
       <footer className="border-t border-pedra bg-white px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
         <input value={obsGeral} onChange={(e) => setObsGeral(e.target.value)} placeholder="Observação do pedido (opcional)" maxLength={200} className="campo mb-2 py-2" />
+        {pessoas.length > 0 && qtdTotal > 0 && (
+          <p className="mb-2 text-xs text-grafite">
+            {["", ...pessoas].filter((n) => qtdDe(n)).map((n) => `${n || "Mesa toda"}: ${qtdDe(n)}`).join(" · ")}
+          </p>
+        )}
         {erro && <p role="alert" className="mb-2 text-sm font-semibold text-estado-vermelho">{erro}</p>}
         <button onClick={enviar} disabled={!qtdTotal || enviando} className="btn-escuro w-full py-3.5 text-base">
           {enviando ? <Loader2 className="h-5 w-5 animate-spin" /> : <Send className="h-5 w-5" />}

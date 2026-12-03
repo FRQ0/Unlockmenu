@@ -3,7 +3,7 @@
 // uma ficha por item, cada uma com código e QR que só vale uma vez.
 import { useEffect, useMemo, useState } from "react";
 import QRCode from "qrcode";
-import { Loader2, Minus, Plus, Printer, Receipt, Trash2, X } from "lucide-react";
+import { CheckCircle2, Loader2, Minus, Plus, Printer, Receipt, Trash2, X } from "lucide-react";
 import { preco } from "@/lib/format";
 import { api } from "./api";
 import { Pagamento, type PagamentoInput, type PixConfig } from "./Pagamento";
@@ -18,6 +18,8 @@ type Resumo = {
 };
 
 const NOME_METODO = { pix: "Pix", debito: "Débito", credito: "Crédito", dinheiro: "Dinheiro" };
+type Onde = "cozinha" | "aqui";
+type Status = "aqui" | "enviando" | "impressa" | "demorando";
 
 export function CaixaFichas({
   nomeEstabelecimento,
@@ -46,6 +48,47 @@ export function CaixaFichas({
   const [resumo, setResumo] = useState(resumoInicial);
   const [verResumo, setVerResumo] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  // onde as fichas saem: na impressora da cozinha (tela Cozinha com impressão automática) ou neste aparelho
+  const [onde, setOnde] = useState<Onde>("cozinha");
+  const [vendaId, setVendaId] = useState<string | null>(null);
+  const [status, setStatus] = useState<Status>("aqui");
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("caixa_impressao") === "aqui") setOnde("aqui");
+    } catch {}
+  }, []);
+  function escolherOnde(o: Onde) {
+    setOnde(o);
+    try {
+      localStorage.setItem("caixa_impressao", o);
+    } catch {}
+  }
+
+  // acompanha se a cozinha já imprimiu
+  useEffect(() => {
+    if (!vendaId || status !== "enviando") return;
+    let n = 0;
+    const t = setInterval(async () => {
+      n++;
+      try {
+        const r = await api<{ impressa: boolean }>(`/api/app/caixa/vendas/${vendaId}/imprimir`, "GET");
+        if (r.impressa) return setStatus("impressa");
+      } catch {}
+      if (n >= 10) setStatus("demorando");
+    }, 2000);
+    return () => clearInterval(t);
+  }, [vendaId, status]);
+
+  async function mandarParaCozinha() {
+    if (!vendaId) return;
+    setStatus("enviando");
+    try {
+      await api(`/api/app/caixa/vendas/${vendaId}/imprimir`, "POST");
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Erro");
+      setStatus("demorando");
+    }
+  }
 
   const porId = useMemo(() => new Map(produtos.map((p) => [p.id, p])), [produtos]);
   const itens = Object.entries(carrinho).filter(([, q]) => q > 0);
@@ -71,15 +114,21 @@ export function CaixaFichas({
       const r = await api<{ venda_id: string; fichas: Ficha[] }>("/api/app/caixa/vender", "POST", {
         itens: itens.map(([product_id, quantidade]) => ({ product_id, quantidade })),
         pagamentos: todos,
+        imprimir_cozinha: onde === "cozinha",
       });
       const mapa: Record<string, string> = {};
       await Promise.all(r.fichas.map(async (f) => (mapa[f.codigo] = await QRCode.toDataURL(f.codigo, { margin: 0, width: 220 }))));
       setQrs(mapa);
       setFichas(r.fichas);
+      setVendaId(r.venda_id);
       setCarrinho({});
       setPagos([]);
       recarregarResumo();
-      setTimeout(() => window.print(), 300);
+      if (onde === "cozinha") setStatus("enviando");
+      else {
+        setStatus("aqui");
+        setTimeout(() => window.print(), 300);
+      }
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Erro ao vender");
     } finally {
@@ -158,7 +207,14 @@ export function CaixaFichas({
         </section>
 
         <aside id="venda" className="card h-fit scroll-mt-20 p-4 lg:sticky lg:top-4">
-          <h2 className="font-bold">Venda atual</h2>
+          <div className="flex items-center gap-2">
+            <h2 className="font-bold">Venda atual</h2>
+            <div className="ml-auto flex rounded-lg bg-papel p-0.5 text-xs font-bold" role="group" aria-label="Onde imprimir as fichas">
+              <span className="self-center px-1.5 text-grafite"><Printer className="h-3.5 w-3.5" /></span>
+              <button onClick={() => escolherOnde("cozinha")} className={`rounded-md px-2 py-1 ${onde === "cozinha" ? "bg-white shadow-suave" : "text-grafite"}`}>Impressora</button>
+              <button onClick={() => escolherOnde("aqui")} className={`rounded-md px-2 py-1 ${onde === "aqui" ? "bg-white shadow-suave" : "text-grafite"}`}>Este aparelho</button>
+            </div>
+          </div>
           {!itens.length ? (
             <p className="py-6 text-center text-sm text-grafite">Toque nos produtos para adicionar.</p>
           ) : (
@@ -241,9 +297,28 @@ export function CaixaFichas({
             <p className="text-sm text-grafite">Venda concluída</p>
             <p className="mt-1 text-2xl font-extrabold">{fichas.length} ficha{fichas.length > 1 ? "s" : ""}</p>
             <p className="mt-1 text-sm text-grafite">{fichas.map((f) => f.nome).join(", ")}</p>
+            {status === "enviando" && (
+              <p className="mt-4 flex items-center justify-center gap-2 rounded-xl bg-papel p-3 text-sm font-semibold"><Loader2 className="h-4 w-4 animate-spin" /> Mandando para a impressora…</p>
+            )}
+            {status === "impressa" && (
+              <p className="mt-4 flex items-center justify-center gap-2 rounded-xl bg-estado-verde/10 p-3 text-sm font-bold text-estado-verde"><CheckCircle2 className="h-5 w-5" /> Fichas impressas</p>
+            )}
+            {status === "demorando" && (
+              <p className="mt-4 rounded-xl bg-estado-laranja/15 p-3 text-left text-sm font-semibold text-carvao">
+                A impressora ainda não pegou. Confira se o computador da impressora está com a tela <strong>Cozinha</strong> aberta e <strong>Imprimir automático</strong> marcado. As fichas ficam esperando e saem assim que ele ligar.
+              </p>
+            )}
             <div className="mt-5 grid grid-cols-2 gap-2">
-              <button onClick={() => window.print()} className="btn-secundario py-3"><Printer className="h-4 w-4" /> Imprimir de novo</button>
-              <button onClick={() => setFichas(null)} className="btn-escuro py-3">Nova venda</button>
+              {onde === "cozinha" ? (
+                status === "demorando" ? (
+                  <button onClick={() => window.print()} className="btn-secundario py-3"><Printer className="h-4 w-4" /> Imprimir aqui</button>
+                ) : (
+                  <button onClick={mandarParaCozinha} disabled={status === "enviando"} className="btn-secundario py-3"><Printer className="h-4 w-4" /> Imprimir de novo</button>
+                )
+              ) : (
+                <button onClick={() => window.print()} className="btn-secundario py-3"><Printer className="h-4 w-4" /> Imprimir de novo</button>
+              )}
+              <button onClick={() => { setFichas(null); setVendaId(null); }} className="btn-escuro py-3">Nova venda</button>
             </div>
           </div>
         </div>

@@ -163,7 +163,7 @@ export const pedidoCriar = z
   .object({
     table_id: uuid,
     itens: z
-      .array(z.object({ product_id: uuid, quantidade: z.number().int().min(1).max(50), observacao: z.string().trim().max(200).optional() }).strict())
+      .array(z.object({ product_id: uuid, quantidade: z.number().int().min(1).max(50), observacao: z.string().trim().max(200).optional(), cliente: z.string().trim().min(1).max(30).optional() }).strict())
       .min(1)
       .max(50),
     observacao: z.string().trim().max(200).optional(),
@@ -177,12 +177,14 @@ const pagamento = z
     valor: z.number().positive().max(99999.99).transform((n) => Math.round(n * 100) / 100),
     recebido: z.number().positive().max(99999.99).optional(),
     cobranca_id: uuid.optional(),
+    cliente: z.string().trim().min(1).max(30).optional(),
   })
   .strict();
 export const vendaFichas = z
   .object({
     itens: z.array(z.object({ product_id: uuid, quantidade: z.number().int().min(1).max(50) }).strict()).min(1).max(50),
     pagamentos: z.array(pagamento).min(1).max(10),
+    imprimir_cozinha: z.boolean().optional(),
   })
   .strict();
 export const pagamentoMesa = z.object({ pagamentos: z.array(pagamento).min(1).max(10) }).strict();
@@ -196,6 +198,7 @@ export const cobrancaCriar = z
     valor: z.number().min(1).max(99999.99),
     metodo: z.enum(["debito", "credito"]).optional(),
     parcelas: z.number().int().min(1).max(12).optional(),
+    cliente: z.string().trim().min(1).max(30).optional(),
   })
   .strict();
 export const cobrancaTap = z

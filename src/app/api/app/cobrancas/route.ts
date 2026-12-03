@@ -34,6 +34,10 @@ export const POST = staffRoute(PODE_ATENDER, async ({ supabase, tenant, user }, 
   });
   if (error) throw fromDbError(error);
   const c = (Array.isArray(data) ? data[0] : data) as { id: string; valor: number; token: string };
+  if (b.cliente && b.origem === "mesa") {
+    const r = await supabase.rpc("definir_cliente_cobranca", { p_id: c.id, p_cliente: b.cliente });
+    if (r.error) throw fromDbError(r.error);
+  }
 
   if (b.tipo === "tap") {
     return json({ id: c.id, valor: Number(c.valor), handle: tenant.infinitepay_handle, resultUrl: `${siteBase(req)}/app/pagamento/retorno` }, 201);
