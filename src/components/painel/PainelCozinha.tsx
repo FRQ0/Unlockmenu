@@ -275,7 +275,7 @@ export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial }: { tena
               </section>
               <section className="rounded-xl bg-papel p-4">
                 <p className="font-bold">Opção 2 · Computador + impressora térmica USB (imprime sozinho)</p>
-                <a href="/instalar-cozinha.bat" download className="mt-2 flex items-center justify-center rounded-xl bg-tinta px-4 py-3 text-center font-bold text-white">Windows: baixar instalador automático (1 clique)</a>
+                <a href="/instalar-cozinha.bat" download className="mt-2 flex items-center justify-center rounded-xl bg-carvao px-4 py-3 text-center font-bold text-white">Windows: baixar instalador automático (1 clique)</a>
                 <p className="mt-1 text-xs text-grafite">Baixe no computador da cozinha, dê dois cliques no arquivo (se o Windows avisar, clique em “Mais informações” → “Executar assim mesmo”). Ele deixa a impressora como padrão, cria o atalho “Cozinha Pedidos” e abre esta tela. Depois é só entrar e marcar Imprimir automático. Ou faça manualmente:</p>
                 <ol className="mt-1 list-decimal space-y-1 pl-5 text-grafite">
                   <li>Ligue a impressora no USB e instale o driver do fabricante (Elgin, Epson, Bematech, Knup...).</li>
