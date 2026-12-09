@@ -46,9 +46,10 @@ export function Pagamento({
   /** dinheiro só no caixa (dono/gerente) */
   permiteDinheiro?: boolean;
 }) {
-  const [metodo, setMetodo] = useState<Metodo>(infinitepay ? "cartao" : "pix");
+  const [metodo, setMetodo] = useState<Metodo>("cartao");
   const [cartaoManual, setCartaoManual] = useState(false);
   const [confirmoAprovado, setConfirmoAprovado] = useState(false);
+  const [confirmoPix, setConfirmoPix] = useState(false);
   const [cartaoTap, setCartaoTap] = useState<"debito" | "credito">("credito");
   const [parcelas, setParcelas] = useState(1);
   const [cobranca, setCobranca] = useState<{ id: string; link_url: string } | null>(null);
@@ -71,13 +72,15 @@ export function Pagamento({
   }, [metodo, codigoPix]);
 
   const troco = metodo === "dinheiro" && recebido > valor ? recebido - valor : 0;
-  const cobraNoApp = metodo === "cartao" && !!infinitepay && !cartaoManual;
+  // sem InfinitePay: o cartão é passado na maquininha do estabelecimento (Stone, Cielo...) e aqui só confirma
+  const naMaquininha = !infinitepay || cartaoManual;
+  const cobraNoApp = metodo === "cartao" && !naMaquininha;
   const valido =
     valor > 0 &&
     (metodo !== "dinheiro" || !recebidoTxt || recebido >= valor) &&
-    (metodo !== "pix" || !!pix) &&
+    (metodo !== "pix" || !!pix || confirmoPix) &&
     (metodo !== "link" || valor >= 1) &&
-    (metodo !== "cartao" || (cartaoManual ? confirmoAprovado : !!infinitepay && valor >= 1));
+    (metodo !== "cartao" || (naMaquininha ? confirmoAprovado : valor >= 1));
 
   // link InfinitePay: acompanha até o servidor confirmar (aviso da InfinitePay conferido na API deles)
   useEffect(() => {
@@ -158,7 +161,7 @@ export function Pagamento({
           <button onClick={fechar} className="ml-auto p-2" aria-label="Fechar"><X className="h-5 w-5" /></button>
         </div>
 
-        {/* Só cartão (pelo app InfinitePay) e Pix. Dinheiro não é recebido pelo sistema. */}
+        {/* Só cartão e Pix (InfinitePay no celular, ou a maquininha do estabelecimento). Dinheiro não é recebido pelo sistema. */}
         <div className="mt-4 grid grid-cols-2 gap-2" role="tablist">
           {[
             { id: "cartao" as const, nome: "Cartão", icone: CreditCard },
@@ -168,7 +171,7 @@ export function Pagamento({
               key={m.id}
               role="tab"
               aria-selected={metodo === m.id}
-              onClick={() => { setMetodo(m.id); setCobranca(null); setCartaoManual(false); setConfirmoAprovado(false); }}
+              onClick={() => { setMetodo(m.id); setCobranca(null); setCartaoManual(false); setConfirmoAprovado(false); setConfirmoPix(false); }}
               className={`flex flex-col items-center gap-1 rounded-xl border py-3 text-xs font-bold ${metodo === m.id ? "border-carvao bg-carvao text-papel" : "border-pedra bg-white"}`}
             >
               <m.icone className="h-5 w-5" /> {m.nome}
@@ -198,14 +201,18 @@ export function Pagamento({
               <p className="mt-2 text-xs font-semibold text-estado-laranja">Só confirme depois de ver o Pix no app do banco do estabelecimento.</p>
             </div>
           ) : (
-            <p className="mt-4 rounded-xl bg-estado-laranja/15 p-3 text-sm font-semibold text-estado-laranja">
-              Cadastre a chave Pix em Estabelecimento → Pagamentos para gerar o QR.
-            </p>
+            <div className="mt-4 space-y-2 rounded-2xl bg-papel p-4">
+              <p className="text-sm font-semibold">Faça o Pix de {preco(valor)} na maquininha (ou no QR do caixa).</p>
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" checked={confirmoPix} onChange={(e) => setConfirmoPix(e.target.checked)} className="mt-1 h-5 w-5" />
+                <span>Confirmo que o Pix de {preco(valor)} foi <strong>aprovado</strong>. Isto não cobra nada, só anota.</span>
+              </label>
+            </div>
           ))}
 
         {metodo === "cartao" && (
           <div className="mt-4 space-y-3 rounded-2xl bg-papel p-4">
-            {!cartaoManual && infinitepay && (
+            {!naMaquininha && (
               <>
                 <div className="grid grid-cols-2 gap-2">
                   {(["debito", "credito"] as const).map((c) => (
@@ -229,14 +236,11 @@ export function Pagamento({
                 <p className="text-xs text-grafite">Precisa do app InfinitePay instalado, logado na sua conta e com o NFC ligado.</p>
               </>
             )}
-            {!cartaoManual && !infinitepay && (
-              <p className="text-sm font-semibold text-estado-laranja">
-                Para cobrar débito e crédito pelo celular, cadastre a sua InfiniteTag em <strong>Estabelecimento → Pagamentos</strong>.
-              </p>
-            )}
-            {cartaoManual && (
+            {naMaquininha && (
               <>
-                <p className="text-sm font-semibold">Anotar um cartão que JÁ foi aprovado em outra maquininha</p>
+                <p className="text-sm font-semibold">
+                  {infinitepay ? "Anotar um cartão que JÁ foi aprovado em outra maquininha" : `Passe ${preco(valor)} na maquininha. Quando aprovar, confirme aqui.`}
+                </p>
                 <div className="grid grid-cols-2 gap-2">
                   {(["debito", "credito"] as const).map((c) => (
                     <button key={c} onClick={() => setCartaoTap(c)} className={`rounded-xl py-2.5 text-sm font-bold ${cartaoTap === c ? "bg-carvao text-papel" : "bg-white"}`}>
@@ -250,9 +254,11 @@ export function Pagamento({
                 </label>
               </>
             )}
-            <button onClick={() => { setCartaoManual(!cartaoManual); setConfirmoAprovado(false); }} className="text-xs font-semibold text-grafite underline">
-              {cartaoManual ? "Voltar para cobrar pelo celular" : "Já passei o cartão em outra maquininha"}
-            </button>
+            {infinitepay && (
+              <button onClick={() => { setCartaoManual(!cartaoManual); setConfirmoAprovado(false); }} className="text-xs font-semibold text-grafite underline">
+                {cartaoManual ? "Voltar para cobrar pelo celular" : "Já passei o cartão em outra maquininha"}
+              </button>
+            )}
           </div>
         )}
 
@@ -294,13 +300,13 @@ export function Pagamento({
           <button onClick={confirmar} disabled={!valido || salvando} className="btn-escuro mt-5 w-full py-3.5 text-base">
             {salvando ? <Loader2 className="h-5 w-5 animate-spin" /> : cobraNoApp ? <Smartphone className="h-5 w-5" /> : metodo === "link" ? <QrCode className="h-5 w-5" /> : <Check className="h-5 w-5" />}
             {metodo === "cartao"
-              ? cartaoManual
-                ? `Anotar cartão de ${preco(valor)}`
+              ? naMaquininha
+                ? `Aprovado: confirmar ${preco(valor)} no ${cartaoTap === "debito" ? "débito" : "crédito"}`
                 : `Cobrar ${preco(valor)} no ${cartaoTap === "debito" ? "débito" : "crédito"}`
               : metodo === "link"
                 ? `Gerar QR de ${preco(valor)}`
                 : metodo === "pix"
-                  ? `Já vi no banco: confirmar ${preco(valor)}`
+                  ? pix ? `Já vi no banco: confirmar ${preco(valor)}` : `Pix aprovado: confirmar ${preco(valor)}`
                   : `Recebi ${preco(valor)} em dinheiro`}
           </button>
         )}
