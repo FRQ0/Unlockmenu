@@ -1,13 +1,13 @@
 {
-  "name": "Unlock Menu · Painel",
-  "short_name": "Unlock Menu",
-  "description": "Painel do garçom e do estabelecimento",
+  "name": "Espetaria do Fabinho · Queiroz Gestão",
+  "short_name": "Fabinho",
+  "description": "Sistema do restaurante: garçom, caixa e cozinha",
   "start_url": "/app/garcom",
   "scope": "/app",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#F6F4EF",
-  "theme_color": "#17181C",
+  "background_color": "#F3EEE6",
+  "theme_color": "#0E1116",
   "lang": "pt-BR",
   "icons": [
     { "src": "/brand/icon-192.png", "sizes": "192x192", "type": "image/png" },

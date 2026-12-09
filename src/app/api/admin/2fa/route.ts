@@ -24,7 +24,7 @@ export const POST = handle(async (req) => {
     // remove cadastros não confirmados para não acumular
     for (const f of fatores?.all ?? []) if (f.status !== "verified") await supabase.auth.mfa.unenroll({ factorId: f.id });
     if (fatores?.totp?.length) throw new HttpError(409, "2FA já cadastrado.");
-    const { data, error } = await supabase.auth.mfa.enroll({ factorType: "totp", friendlyName: "Unlock Menu" });
+    const { data, error } = await supabase.auth.mfa.enroll({ factorType: "totp", friendlyName: "Queiroz Gestão" });
     if (error || !data) throw new HttpError(500, "Não foi possível iniciar o 2FA.");
     return json({ factorId: data.id, qr: data.totp.qr_code, secret: data.totp.secret });
   }

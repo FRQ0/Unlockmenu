@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { modoLeveAtual, salvarModoLeve } from "@/lib/modoLeve";
 import { BellRing, ChartColumn, ChefHat, Feather, LogOut, ScanLine, Ticket, Menu, QrCode, Settings, UtensilsCrossed, Users, X } from "lucide-react";
 import { LogoMarca } from "@/components/ui/Marca";
-import { PLANO_NOME, tenantHas, type TenantPlano } from "@/lib/plans";
+import { tenantHas, type TenantPlano } from "@/lib/plans";
 import type { Papel } from "@/lib/types";
 
 type Props = {
@@ -51,7 +51,6 @@ export function PainelNav({ tenant, papel, nome, outros }: Props) {
       <div className="px-5 py-5"><LogoMarca escuro size={28} /></div>
       <div className="mx-3 rounded-2xl bg-white/5 p-3">
         <p className="truncate text-sm font-bold text-papel">{tenant.nome}</p>
-        <p className="text-xs text-papel/60">Plano {PLANO_NOME[tenant.plano]}{tenant.status === "teste" ? " · teste" : ""}</p>
         {outros.length > 1 && (
           <select
             aria-label="Trocar estabelecimento"
@@ -83,7 +82,7 @@ export function PainelNav({ tenant, papel, nome, outros }: Props) {
         <p className="truncate text-sm font-semibold text-papel">{nome}</p>
         <p className="text-xs capitalize text-papel/60">{papel}</p>
         <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs font-semibold text-papel/70">
-          <input type="checkbox" checked={leve} onChange={(e) => { setLeve(e.target.checked); salvarModoLeve(e.target.checked); }} className="h-4 w-4 accent-[#C8A574]" />
+          <input type="checkbox" checked={leve} onChange={(e) => { setLeve(e.target.checked); salvarModoLeve(e.target.checked); }} className="h-4 w-4 accent-[#FE693B]" />
           <Feather className="h-3.5 w-3.5" /> Modo leve (computador lento)
         </label>
         <button onClick={sair} className="mt-3 flex items-center gap-2 text-xs font-semibold text-papel/70 hover:text-papel">

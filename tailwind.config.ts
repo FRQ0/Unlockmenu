@@ -7,16 +7,16 @@ export default {
   theme: {
     extend: {
       colors: {
-        carvao: "#17181C",
-        papel: "#F6F4EF",
-        pedra: "#E7E3DC",
-        grafite: "#5E5C57",
-        areia: "#C8A574",
-        "areia-escura": "#8E6F43",
+        carvao: "#0E1116",
+        papel: "#F3EEE6",
+        pedra: "#E2DACD",
+        grafite: "#5D626B",
+        areia: "#FE693B",
+        "areia-escura": "#C9521F",
         estado: {
-          verde: "#3F7A5F",
-          laranja: "#D08A4E",
-          vermelho: "#B65A52",
+          verde: "#23995A",
+          laranja: "#E2A12B",
+          vermelho: "#E04646",
           azul: "#4F73A0",
         },
         // cores do estabelecimento (white-label), definidas por variável CSS
@@ -27,13 +27,14 @@ export default {
         },
       },
       fontFamily: {
-        sans: ["'Manrope Variable'", "system-ui", "sans-serif"],
+        sans: ["'Geist Variable'", "system-ui", "sans-serif"],
+        display: ["'Outfit Variable'", "system-ui", "sans-serif"],
         serif: ["'Instrument Serif'", "Georgia", "serif"],
       },
       borderRadius: { xl2: "18px" },
-      boxShadow: { suave: "0 1px 2px rgba(23,24,28,.04), 0 8px 24px rgba(23,24,28,.06)" },
+      boxShadow: { suave: "0 1px 2px rgba(14,17,22,.04), 0 8px 24px rgba(14,17,22,.06)" },
       keyframes: {
-        pulsar: { "0%,100%": { boxShadow: "0 0 0 0 rgba(208,138,78,.55)" }, "50%": { boxShadow: "0 0 0 10px rgba(208,138,78,0)" } },
+        pulsar: { "0%,100%": { boxShadow: "0 0 0 0 rgba(254,105,59,.55)" }, "50%": { boxShadow: "0 0 0 10px rgba(254,105,59,0)" } },
       },
       animation: { pulsar: "pulsar 1.4s ease-in-out infinite" },
     },

@@ -1,4 +1,5 @@
-@import "@fontsource-variable/manrope/index.css";
+@import "@fontsource-variable/geist/index.css";
+@import "@fontsource-variable/outfit/index.css";
 @import "@fontsource/instrument-serif/400.css";
 
 @tailwind base;
@@ -6,9 +7,9 @@
 @tailwind utilities;
 
 :root {
-  --cor-primaria: 200 165 116;
-  --cor-primaria-texto: 23 24 28;
-  --cor-secundaria: 23 24 28;
+  --cor-primaria: 254 105 59;
+  --cor-primaria-texto: 14 17 22;
+  --cor-secundaria: 14 17 22;
   color-scheme: light;
 }
 
@@ -24,21 +25,22 @@ button, a, [role="button"], label, summary { touch-action: manipulation; }
 /* segurar o dedo num botão não seleciona o texto dele */
 button, [role="button"], summary { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 body {
-  background: #F6F4EF;
-  color: #17181C;
-  font-family: "Manrope Variable", system-ui, sans-serif;
+  background: #F3EEE6;
+  color: #0E1116;
+  font-family: "Geist Variable", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
 @layer components {
   .card { @apply rounded-[18px] bg-white shadow-suave; }
-  .btn { @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-semibold transition active:scale-[.97] active:brightness-95 disabled:opacity-50 disabled:pointer-events-none; }
+  .btn { @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition active:scale-[.97] active:brightness-95 disabled:opacity-50 disabled:pointer-events-none; }
   .btn-primario { @apply btn bg-areia text-carvao hover:brightness-95; }
-  .btn-escuro { @apply btn bg-carvao text-papel hover:bg-black; }
+  .btn-escuro { @apply btn bg-carvao text-papel hover:bg-[#20252E]; }
   .btn-secundario { @apply btn border border-pedra bg-white text-carvao hover:bg-papel; }
   .btn-perigo { @apply btn bg-estado-vermelho text-white hover:brightness-95; }
   .campo { @apply w-full rounded-xl border border-pedra bg-white px-3 py-2.5 text-base outline-none transition focus:border-areia focus:ring-2 focus:ring-areia/30; }
   .rotulo { @apply mb-1 block text-xs font-semibold uppercase tracking-wide text-grafite; }
+  h1, h2, h3, .font-display { font-family: "Outfit Variable", system-ui, sans-serif; letter-spacing: -0.02em; }
   .selo { @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide; }
 }
 
