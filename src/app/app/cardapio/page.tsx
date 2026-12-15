@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Cardápio" };
 export default async function CardapioAdminPage() {
   const { supabase, tenant } = await staffPage(PODE_GERIR);
   const [{ data: categorias }, { data: produtos }] = await Promise.all([
-    supabase.from("categories").select("id,tenant_id,nome,ordem,ativa").eq("tenant_id", tenant.id).order("ordem"),
+    supabase.from("categories").select("id,tenant_id,nome,ordem,ativa,imprimir_cozinha").eq("tenant_id", tenant.id).order("ordem"),
     supabase.from("products").select(PRODUTO_COLS).eq("tenant_id", tenant.id).order("ordem"),
   ]);
   return (

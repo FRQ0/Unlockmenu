@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { DndContext, PointerSensor, TouchSensor, KeyboardSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ExternalLink, GripVertical, Loader2, Lock, Pencil, Play, Plus, Star, Trash2, Upload, X } from "lucide-react";
+import { ExternalLink, GripVertical, Loader2, Lock, Pencil, Play, Plus, Printer, PrinterCheck, Star, Trash2, Upload, X } from "lucide-react";
 import type { Categoria, Produto } from "@/lib/types";
 import { preco, TAG_NOME } from "@/lib/format";
 import { api, enviarMidia } from "./api";
@@ -77,6 +77,12 @@ export function AdminCardapio({ categoriasIniciais, produtosIniciais, recursos, 
       setCategorias((cs) => cs.map((x) => (x.id === c.id ? n : x)));
     });
 
+  const alternarImpressao = (c: Categoria) =>
+    tentar(async () => {
+      const n = await api<Categoria>(`/api/app/categorias/${c.id}`, "PATCH", { imprimir_cozinha: c.imprimir_cozinha === false });
+      setCategorias((cs) => cs.map((x) => (x.id === c.id ? n : x)));
+    });
+
   const apagarCategoria = (c: Categoria) =>
     tentar(async () => {
       if (!confirm(`Apagar a categoria "${c.nome}"? Os pratos ficam sem categoria.`)) return;
@@ -128,7 +134,7 @@ export function AdminCardapio({ categoriasIniciais, produtosIniciais, recursos, 
       </div>
       {erro && <p role="alert" className="mt-3 rounded-xl bg-estado-vermelho/10 p-3 text-sm font-semibold text-estado-vermelho">{erro}</p>}
 
-      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[280px_1fr]">
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[370px_1fr]">
         <section className="card h-fit min-w-0 p-4">
           <h2 className="mb-3 text-xs font-bold uppercase tracking-wider text-grafite">Categorias</h2>
           <button onClick={() => setCatAtiva(TODOS)} className={`mb-1 w-full rounded-xl px-3 py-2 text-left text-sm font-semibold ${catAtiva === TODOS ? "bg-areia/25" : "hover:bg-papel"}`}>
@@ -142,10 +148,18 @@ export function AdminCardapio({ categoriasIniciais, produtosIniciais, recursos, 
                     {(alca) => (
                       <div className={`group flex items-center gap-1 rounded-xl pr-1 ${catAtiva === c.id ? "bg-areia/25" : "hover:bg-papel"}`}>
                         {alca}
-                        <button onClick={() => setCatAtiva(c.id)} className={`flex-1 truncate py-2 text-left text-sm font-semibold ${c.ativa ? "" : "text-grafite line-through"}`}>
+                        <button onClick={() => setCatAtiva(c.id)} className={`min-w-0 flex-1 hyphens-auto break-words py-2 text-left text-sm font-semibold leading-tight ${c.ativa ? "" : "text-grafite line-through"}`}>
                           {c.nome} <span className="font-normal text-grafite">({produtos.filter((p) => p.categoria_id === c.id).length})</span>
                         </button>
                         <button onClick={() => renomearCategoria(c)} className="flex h-10 w-9 shrink-0 items-center justify-center text-grafite" aria-label="Renomear"><Pencil className="h-4 w-4" /></button>
+                        <button
+                          onClick={() => alternarImpressao(c)}
+                          className={`flex h-10 w-9 shrink-0 items-center justify-center ${c.imprimir_cozinha === false ? "text-grafite/40" : "text-estado-verde"}`}
+                          aria-label={c.imprimir_cozinha === false ? "Não imprime na cozinha (toque para imprimir)" : "Imprime na cozinha (toque para não imprimir)"}
+                          title={c.imprimir_cozinha === false ? "Não imprime na cozinha" : "Imprime na cozinha"}
+                        >
+                          {c.imprimir_cozinha === false ? <Printer className="h-4 w-4" /> : <PrinterCheck className="h-4 w-4" />}
+                        </button>
                         <button onClick={() => alternarCategoria(c)} className="px-1 text-[10px] font-bold uppercase text-grafite">{c.ativa ? "Ocultar" : "Mostrar"}</button>
                         <button onClick={() => apagarCategoria(c)} className="flex h-10 w-9 shrink-0 items-center justify-center text-estado-vermelho" aria-label="Apagar"><Trash2 className="h-4 w-4" /></button>
                       </div>
@@ -155,6 +169,9 @@ export function AdminCardapio({ categoriasIniciais, produtosIniciais, recursos, 
               </ul>
             </SortableContext>
           </DndContext>
+          <p className="mt-2 flex items-center gap-1.5 text-xs text-grafite">
+            <PrinterCheck className="h-3.5 w-3.5 text-estado-verde" /> sai na impressora da cozinha · <Printer className="h-3.5 w-3.5 text-grafite/40" /> não sai (toque para trocar)
+          </p>
           <form onSubmit={(e) => { e.preventDefault(); criarCategoria(); }} className="mt-3 flex gap-2">
             <input value={novaCat} onChange={(e) => setNovaCat(e.target.value)} maxLength={40} placeholder="Nova categoria" className="campo" />
             <button className="btn-secundario px-3" aria-label="Adicionar categoria"><Plus className="h-4 w-4" /></button>

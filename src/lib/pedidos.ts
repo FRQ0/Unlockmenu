@@ -2,7 +2,8 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export type PedidoStatus = "novo" | "preparando" | "pronto" | "entregue" | "cancelado";
-export type PedidoItem = { nome: string; quantidade: number; preco: number; observacao: string | null; cliente: string | null };
+/** cozinha: false quando a categoria do produto não sai na impressora da cozinha (ex.: cerveja). */
+export type PedidoItem = { nome: string; quantidade: number; preco: number; observacao: string | null; cliente: string | null; cozinha?: boolean };
 export type Pedido = {
   id: string;
   table_id: string;
@@ -15,14 +16,14 @@ export type Pedido = {
   itens: PedidoItem[];
 };
 
-const COLS = "id,table_id,status,total,observacao,criado_em,criado_por,tables(nome),order_items(nome,quantidade,preco,observacao,cliente)";
+const COLS = "id,table_id,status,total,observacao,criado_em,criado_por,tables(nome),order_items(product_id,nome,quantidade,preco,observacao,cliente)";
 
 type Linha = {
   id: string; table_id: string; status: PedidoStatus; total: number | string; observacao: string | null; criado_em: string; criado_por: string | null;
-  tables: { nome: string } | null; order_items: { nome: string; quantidade: number; preco: number | string; observacao: string | null; cliente: string | null }[];
+  tables: { nome: string } | null; order_items: { product_id: string | null; nome: string; quantidade: number; preco: number | string; observacao: string | null; cliente: string | null }[];
 };
 
-function montar(l: Linha, nomes: Map<string, string>): Pedido {
+function montar(l: Linha, nomes: Map<string, string>, semCozinha?: Set<string>): Pedido {
   return {
     id: l.id,
     table_id: l.table_id,
@@ -32,8 +33,14 @@ function montar(l: Linha, nomes: Map<string, string>): Pedido {
     observacao: l.observacao,
     criado_em: l.criado_em,
     garcom: l.criado_por ? (nomes.get(l.criado_por)?.split(" ")[0] ?? null) : null,
-    itens: (l.order_items ?? []).map((i) => ({ nome: i.nome, quantidade: i.quantidade, preco: Number(i.preco), observacao: i.observacao, cliente: i.cliente ?? null })),
+    itens: (l.order_items ?? []).map((i) => ({ nome: i.nome, quantidade: i.quantidade, preco: Number(i.preco), observacao: i.observacao, cliente: i.cliente ?? null, ...(semCozinha ? { cozinha: !(i.product_id && semCozinha.has(i.product_id)) } : {}) })),
   };
+}
+
+/** Produtos cujas categorias não imprimem na cozinha. */
+export async function produtosSemCozinha(supabase: SupabaseClient, tenantId: string): Promise<Set<string>> {
+  const { data } = await supabase.from("products").select("id,categories!inner(imprimir_cozinha)").eq("tenant_id", tenantId).eq("categories.imprimir_cozinha", false);
+  return new Set((data ?? []).map((p) => p.id as string));
 }
 
 async function nomesEquipe(supabase: SupabaseClient, tenantId: string) {
@@ -44,11 +51,12 @@ async function nomesEquipe(supabase: SupabaseClient, tenantId: string) {
 /** Pedidos em andamento (cozinha e garçom). Lido com o cliente do usuário: o RLS isola o estabelecimento. */
 export async function pedidosAtivos(supabase: SupabaseClient, tenantId: string): Promise<Pedido[]> {
   const desde = new Date(Date.now() - 12 * 3600_000).toISOString();
-  const [{ data }, nomes] = await Promise.all([
+  const [{ data }, nomes, semCozinha] = await Promise.all([
     supabase.from("orders").select(COLS).eq("tenant_id", tenantId).in("status", ["novo", "preparando", "pronto"]).is("pago_em", null).gte("criado_em", desde).order("criado_em"),
     nomesEquipe(supabase, tenantId),
+    produtosSemCozinha(supabase, tenantId),
   ]);
-  return ((data ?? []) as unknown as Linha[]).map((l) => montar(l, nomes));
+  return ((data ?? []) as unknown as Linha[]).map((l) => montar(l, nomes, semCozinha));
 }
 
 /** Conta aberta da mesa: todos os pedidos da sessão atual. */

@@ -9,7 +9,7 @@ export const PATCH = staffRoute<{ id: string }>(PODE_GERIR, async ({ supabase, t
   const body = categoriaEditar.parse(await readJson(req));
   const { data, error } = await supabase
     .from("categories").update(body).eq("id", uuid.parse(id)).eq("tenant_id", tenant.id)
-    .select("id,tenant_id,nome,ordem,ativa").maybeSingle();
+    .select("id,tenant_id,nome,ordem,ativa,imprimir_cozinha").maybeSingle();
   if (error) throw fromDbError(error);
   if (!data) throw new HttpError(404, "Categoria não encontrada.");
   return json(data);

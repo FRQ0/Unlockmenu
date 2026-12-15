@@ -7,11 +7,13 @@ import { autenticarRealtime, realtimeClient } from "@/lib/supabase/browser";
 import { acompanharSom, audioPronto, liberarAudio, somFoiAtivadoAntes, tocar } from "./som";
 import { api } from "./api";
 
-type Item = { nome: string; quantidade: number; preco: number; observacao: string | null; cliente?: string | null };
+type Item = { nome: string; quantidade: number; preco: number; observacao: string | null; cliente?: string | null; cozinha?: boolean };
 // ficha vendida no caixa que sai na impressora da cozinha
 type FichaJob = { tipo: "ficha"; codigo: string; nome: string; criado_em: string; qr: string; n: number; de: number };
 type Job = Pedido | FichaJob;
 const ehFicha = (j: Job): j is FichaJob => "tipo" in j && j.tipo === "ficha";
+/** Só o que a cozinha prepara: bebidas de categorias marcadas "não imprimir" ficam de fora. */
+const daCozinha = (p: Pedido): Pedido => ({ ...p, itens: p.itens.filter((i) => i.cozinha !== false) });
 type Pedido = { id: string; table_id: string; mesa: string; status: "novo" | "preparando" | "pronto" | "entregue" | "cancelado"; total: number; observacao: string | null; criado_em: string; garcom: string | null; itens: Item[] };
 
 function ler(k: string) {
@@ -91,7 +93,7 @@ export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial, comFicha
       if (novos.length) {
         if (audioPronto()) tocar("pedido");
         navigator.vibrate?.([300, 120, 300]);
-        if (autoRef.current) novos.forEach(imprimir);
+        if (autoRef.current) novos.map(daCozinha).filter((p) => p.itens.length).forEach(imprimir);
       }
       setPedidos(lista);
       setOnline(true);
@@ -141,13 +143,14 @@ export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial, comFicha
       try {
         const r = await fetch("/api/app/fichas/imprimir", { method: "POST", cache: "no-store" });
         if (!r.ok) return;
-        const { vendas } = (await r.json()) as { vendas: { criado_em: string; fichas: { codigo: string; nome: string }[] }[] };
+        const { vendas } = (await r.json()) as { vendas: { criado_em: string; fichas: { codigo: string; nome: string; cozinha?: boolean }[] }[] };
         if (!vendas.length) return;
         const QRCode = (await import("qrcode")).default;
         for (const v of vendas) {
-          for (const [k, f] of v.fichas.entries()) {
+          const fichas = v.fichas.filter((f) => f.cozinha !== false);
+          for (const [k, f] of fichas.entries()) {
             const qr = await QRCode.toDataURL(f.codigo, { margin: 0, width: 220 });
-            imprimir({ tipo: "ficha", codigo: f.codigo, nome: f.nome, criado_em: v.criado_em, qr, n: k + 1, de: v.fichas.length });
+            imprimir({ tipo: "ficha", codigo: f.codigo, nome: f.nome, criado_em: v.criado_em, qr, n: k + 1, de: fichas.length });
           }
         }
       } catch {
@@ -165,6 +168,8 @@ export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial, comFicha
       document.removeEventListener("visibilitychange", vis);
     };
   }, [comFichas, imprimir]);
+
+  const daLista = pedidos.map(daCozinha).filter((p) => p.itens.length);
 
   return (
     <main className="p-3 lg:p-6">
@@ -203,9 +208,9 @@ export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial, comFicha
       {erro && <p role="alert" className="mt-3 rounded-xl bg-estado-vermelho/10 p-3 text-sm font-semibold text-estado-vermelho">{erro}</p>}
 
       {/* a cozinha só pega a notinha impressa: sem "começar"/"pronto", só a lista para reimprimir */}
-      <h2 className="mt-5 mb-2 text-sm font-bold uppercase tracking-wider text-grafite">Pedidos de hoje ({pedidos.length})</h2>
+      <h2 className="mt-5 mb-2 text-sm font-bold uppercase tracking-wider text-grafite">Pedidos de hoje ({daLista.length})</h2>
       <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {[...pedidos].reverse().map((p) => (
+        {[...daLista].reverse().map((p) => (
           <li key={p.id} className="card overflow-hidden">
             <div className="flex items-center gap-2 bg-carvao px-4 py-2.5 text-papel">
               <span className="text-xl font-extrabold">{p.mesa}</span>
@@ -229,7 +234,7 @@ export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial, comFicha
             </div>
           </li>
         ))}
-        {!pedidos.length && <li className="rounded-2xl border-2 border-dashed border-pedra p-6 text-center text-sm text-grafite sm:col-span-2 xl:col-span-3">Nenhum pedido ainda. Quando chegar, a notinha sai sozinha na impressora.</li>}
+        {!daLista.length && <li className="rounded-2xl border-2 border-dashed border-pedra p-6 text-center text-sm text-grafite sm:col-span-2 xl:col-span-3">Nenhum pedido ainda. Quando chegar, a notinha sai sozinha na impressora.</li>}
       </ul>
 
       {guia && (

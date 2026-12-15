@@ -11,7 +11,7 @@ const preco = z.coerce.number().min(0).max(99999.99).transform((n) => Math.round
 export const uuid = z.string().uuid();
 
 export const categoriaCriar = z.object({ nome: texto(1, 40) }).strict();
-export const categoriaEditar = z.object({ nome: texto(1, 40).optional(), ativa: z.boolean().optional() }).strict();
+export const categoriaEditar = z.object({ nome: texto(1, 40).optional(), ativa: z.boolean().optional(), imprimir_cozinha: z.boolean().optional() }).strict();
 
 export const TAGS = ["vegano", "vegetariano", "sem_gluten", "sem_lactose", "picante"] as const;
 
