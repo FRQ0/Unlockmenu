@@ -2,10 +2,8 @@
 // Tela da cozinha: funciona num tablet/celular barato (tela grande, som) e/ou imprime
 // a comanda numa impressora térmica. Tempo real via Supabase (RLS) + consulta a cada 10 s.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChefHat, Check, CircleHelp, Printer, Volume2, Wifi, WifiOff, X } from "lucide-react";
+import { ChefHat, CircleHelp, Printer, Volume2, Wifi, WifiOff, X } from "lucide-react";
 import { autenticarRealtime, realtimeClient } from "@/lib/supabase/browser";
-import { minutosDesde } from "@/lib/format";
-import { Cronometro } from "./Cronometro";
 import { acompanharSom, audioPronto, liberarAudio, somFoiAtivadoAntes, tocar } from "./som";
 import { api } from "./api";
 
@@ -31,7 +29,6 @@ function gravar(k: string, v: string) {
 
 export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial, comFichas = false }: { tenantId: string; nomeEstabelecimento: string; inicial: Pedido[]; comFichas?: boolean }) {
   const [pedidos, setPedidos] = useState<Pedido[]>(inicial);
-  const [agora, setAgora] = useState(() => Date.now());
   const [online, setOnline] = useState(true);
   const [somOn, setSomOn] = useState(false);
   const [somJaUsado, setSomJaUsado] = useState(false);
@@ -40,7 +37,6 @@ export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial, comFicha
   const [erro, setErro] = useState<string | null>(null);
   const [guia, setGuia] = useState(false);
   const [papel, setPapel] = useState<58 | 80>(80);
-  const [colunaCelular, setColunaCelular] = useState<"novo" | "preparando" | "pronto">("novo");
   const conhecidos = useRef(new Set(inicial.map((p) => p.id)));
   const fila = useRef<Job[]>([]);
   const autoRef = useRef(false);
@@ -55,10 +51,7 @@ export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial, comFicha
     const v = ler("cozinha_autoprint") === "1";
     setAutoPrint(v);
     autoRef.current = v;
-    // só para saber o que está atrasado (minutos): o relógio de cada pedido se atualiza sozinho
-    const t = setInterval(() => setAgora(Date.now()), 15_000);
     return () => {
-      clearInterval(t);
       parar();
     };
   }, []);
@@ -173,23 +166,6 @@ export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial, comFicha
     };
   }, [comFichas, imprimir]);
 
-  async function mudar(p: Pedido, status: "preparando" | "pronto") {
-    setErro(null);
-    setPedidos((l) => l.map((x) => (x.id === p.id ? { ...x, status } : x)));
-    try {
-      await api(`/api/app/pedidos/${p.id}`, "PATCH", { status });
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : "Erro");
-    }
-    recarregar();
-  }
-
-  const colunas = [
-    { status: "novo" as const, titulo: "Novos", cor: "bg-estado-laranja" },
-    { status: "preparando" as const, titulo: "Em preparo", cor: "bg-estado-azul" },
-    { status: "pronto" as const, titulo: "Prontos", cor: "bg-estado-verde" },
-  ];
-
   return (
     <main className="p-3 lg:p-6">
       <div className="flex flex-wrap items-center gap-3">
@@ -226,70 +202,35 @@ export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial, comFicha
       )}
       {erro && <p role="alert" className="mt-3 rounded-xl bg-estado-vermelho/10 p-3 text-sm font-semibold text-estado-vermelho">{erro}</p>}
 
-      {/* celular: uma coluna por vez, em abas */}
-      <div className="mt-4 grid grid-cols-3 gap-1 rounded-2xl bg-white p-1 shadow-suave lg:hidden" role="tablist">
-        {colunas.map((c) => {
-          const n = pedidos.filter((p) => p.status === c.status).length;
-          return (
-            <button
-              key={c.status}
-              role="tab"
-              aria-selected={colunaCelular === c.status}
-              onClick={() => setColunaCelular(c.status)}
-              className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm font-bold ${colunaCelular === c.status ? "bg-carvao text-papel" : "text-grafite"}`}
-            >
-              {c.titulo}
-              <span className={`min-w-6 rounded-full px-1.5 text-xs ${n ? `${c.cor} text-white` : "bg-pedra"}`}>{n}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="mt-4 grid gap-4 lg:grid-cols-3">
-        {colunas.map((c) => {
-          const lista = pedidos.filter((p) => p.status === c.status);
-          return (
-            <section key={c.status} className={colunaCelular === c.status ? "" : "hidden lg:block"}>
-              <h2 className="mb-2 flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-grafite">
-                <span className={`h-3 w-3 rounded-full ${c.cor}`} /> {c.titulo} ({lista.length})
-              </h2>
-              <ul className="space-y-3">
-                {lista.map((p) => {
-                  const atraso = minutosDesde(p.criado_em, agora) >= 15 && p.status !== "pronto";
-                  return (
-                    <li key={p.id} className={`card overflow-hidden ${atraso ? "ring-2 ring-estado-vermelho" : ""}`}>
-                      <div className={`flex items-center gap-2 px-4 py-2.5 text-white ${atraso ? "bg-estado-vermelho" : c.cor}`}>
-                        <span className="text-xl font-extrabold">{p.mesa}</span>
-                        <span className="text-xs opacity-90">{p.garcom ? `· ${p.garcom}` : ""}</span>
-                        <Cronometro desde={p.criado_em} className="ml-auto font-mono text-lg font-bold tabular-nums" />
-                      </div>
-                      <ul className="space-y-1.5 px-4 py-3">
-                        {p.itens.map((i, k) => (
-                          <li key={k} className="text-lg leading-snug">
-                            <strong className="font-extrabold">{i.quantidade}×</strong> {i.nome}
-                            {i.cliente && <span className="ml-1 rounded bg-areia/30 px-1.5 text-sm font-bold">{i.cliente}</span>}
-                            {i.observacao && <span className="block text-sm font-bold text-estado-vermelho">→ {i.observacao}</span>}
-                          </li>
-                        ))}
-                        {p.observacao && <li className="rounded-lg bg-areia/20 px-2 py-1 text-sm font-semibold">Obs.: {p.observacao}</li>}
-                      </ul>
-                      <div className="flex gap-2 border-t border-pedra p-3">
-                        {p.status === "novo" && <button onClick={() => mudar(p, "preparando")} className="btn-escuro flex-1 py-3 text-base">Começar</button>}
-                        {(p.status === "novo" || p.status === "preparando") && (
-                          <button onClick={() => mudar(p, "pronto")} className="btn flex-1 bg-estado-verde py-3 text-base text-white"><Check className="h-5 w-5" /> Pronto</button>
-                        )}
-                        {p.status === "pronto" && <p className="flex-1 py-2 text-sm font-semibold text-estado-verde">Aguardando o garçom levar</p>}
-                        <button onClick={() => imprimir(p)} className="btn-secundario px-3" aria-label="Imprimir comanda"><Printer className="h-5 w-5" /></button>
-                      </div>
-                    </li>
-                  );
-                })}
-                {!lista.length && <li className="rounded-2xl border-2 border-dashed border-pedra p-6 text-center text-sm text-grafite">Nada aqui</li>}
-              </ul>
-            </section>
-          );
-        })}
-      </div>
+      {/* a cozinha só pega a notinha impressa: sem "começar"/"pronto", só a lista para reimprimir */}
+      <h2 className="mt-5 mb-2 text-sm font-bold uppercase tracking-wider text-grafite">Pedidos de hoje ({pedidos.length})</h2>
+      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {[...pedidos].reverse().map((p) => (
+          <li key={p.id} className="card overflow-hidden">
+            <div className="flex items-center gap-2 bg-carvao px-4 py-2.5 text-papel">
+              <span className="text-xl font-extrabold">{p.mesa}</span>
+              <span className="text-xs opacity-80">{p.garcom ? `· ${p.garcom}` : ""}</span>
+              <span className="ml-auto font-mono text-sm font-bold tabular-nums">
+                {new Date(p.criado_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
+              </span>
+            </div>
+            <ul className="space-y-1.5 px-4 py-3">
+              {p.itens.map((i, k) => (
+                <li key={k} className="text-lg leading-snug">
+                  <strong className="font-extrabold">{i.quantidade}×</strong> {i.nome}
+                  {i.cliente && <span className="ml-1 rounded bg-areia/30 px-1.5 text-sm font-bold">{i.cliente}</span>}
+                  {i.observacao && <span className="block text-sm font-bold text-estado-vermelho">→ {i.observacao}</span>}
+                </li>
+              ))}
+              {p.observacao && <li className="rounded-lg bg-areia/20 px-2 py-1 text-sm font-semibold">Obs.: {p.observacao}</li>}
+            </ul>
+            <div className="border-t border-pedra p-3">
+              <button onClick={() => imprimir(p)} className="btn-secundario w-full"><Printer className="h-5 w-5" /> Imprimir de novo</button>
+            </div>
+          </li>
+        ))}
+        {!pedidos.length && <li className="rounded-2xl border-2 border-dashed border-pedra p-6 text-center text-sm text-grafite sm:col-span-2 xl:col-span-3">Nenhum pedido ainda. Quando chegar, a notinha sai sozinha na impressora.</li>}
+      </ul>
 
       {guia && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4">

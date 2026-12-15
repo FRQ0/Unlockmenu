@@ -10,7 +10,7 @@ type Pag = { id: string; metodo: string; valor: number; recebido: number | null;
 type Conta = { pedidos: Pedido[]; total: number; pagamentos: Pag[]; pago: number; falta: number };
 const NOME_METODO: Record<string, string> = { pix: "Pix", debito: "Débito", credito: "Crédito", dinheiro: "Dinheiro" };
 type Pedido = { id: string; status: string; total: number; criado_em: string; itens: { nome: string; quantidade: number; preco: number; observacao: string | null; cliente: string | null }[] };
-const STATUS: Record<string, string> = { novo: "Na fila", preparando: "Preparando", pronto: "Pronto", entregue: "Entregue" };
+const STATUS: Record<string, string> = { novo: "Anotado", preparando: "Anotado", pronto: "Anotado", entregue: "Entregue" };
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
 type Parte = { nome: string | null; itens: { nome: string; quantidade: number; preco: number; observacao: string | null }[]; total: number; pago: number; falta: number };
