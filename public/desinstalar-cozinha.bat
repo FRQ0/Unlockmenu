@@ -15,9 +15,12 @@ try {
   Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object { $_.CommandLine -match 'CozinhaPedidos' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
   Start-Sleep -Seconds 1
   foreach ($pasta in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Startup'))) {
-    $lnk = Join-Path $pasta 'Cozinha Pedidos.lnk'
-    if (Test-Path $lnk) { Remove-Item $lnk -Force }
+    foreach ($nome in @('Cozinha Pedidos.lnk', 'Salao.lnk', 'Sistema Fabinho.lnk')) {
+      $lnk = Join-Path $pasta $nome
+      if (Test-Path $lnk) { Remove-Item $lnk -Force }
+    }
   }
+  if (Test-Path 'C:\SistemaFabinho') { Remove-Item 'C:\SistemaFabinho' -Recurse -Force -ErrorAction SilentlyContinue }
   if (Test-Path 'C:\CozinhaPedidos') { Remove-Item 'C:\CozinhaPedidos' -Recurse -Force -ErrorAction SilentlyContinue }
   Write-Host '[OK] Atalho removido. A Cozinha nao abre mais sozinha quando o computador liga.' -ForegroundColor Green
 } catch {
