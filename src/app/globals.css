@@ -56,6 +56,8 @@ body {
 @media print {
   @page { size: 80mm auto; margin: 2mm; }
   body * { visibility: hidden !important; }
+  /* o ticket vai direto no <body>: o resto da página some e não sai papel em branco */
+  body:has(> .ticket) > *:not(.ticket) { display: none !important; }
   .ticket, .ticket * { visibility: visible !important; }
   .ticket { display: block !important; position: absolute; left: 0; top: 0; width: 72mm; color: #000; background: #fff; font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
 }

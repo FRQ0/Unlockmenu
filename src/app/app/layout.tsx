@@ -1,8 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { staffPage } from "@/lib/staff";
-import { tenantAtivo } from "@/lib/plans";
+import { tenantAtivo, tenantHas } from "@/lib/plans";
 import { PainelNav } from "@/components/painel/PainelNav";
 import { RegistrarSW } from "@/components/painel/RegistrarSW";
+import { ImpressoraAutomatica } from "@/components/painel/ImpressoraAutomatica";
 
 export const metadata: Metadata = {
   title: { default: "Painel · Queiroz Gestão", template: "%s · Queiroz Gestão" },
@@ -21,6 +22,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <div className="min-h-dvh lg:flex">
       <RegistrarSW />
+      {/* imprime pedidos/fichas/contas em qualquer tela, se este aparelho estiver com a impressão ligada */}
+      {ativo && tenantHas(tenant, "pedidos") && ["dono", "gerente", "garcom", "cozinha"].includes(membership.papel) && <ImpressoraAutomatica nomeEstabelecimento={tenant.nome} />}
       <PainelNav
         tenant={{ id: tenant.id, nome: tenant.nome, plano: tenant.plano, status: tenant.status, trial_ends_at: tenant.trial_ends_at }}
         papel={membership.papel}

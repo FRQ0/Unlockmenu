@@ -68,6 +68,18 @@ export async function pedidosAtivos(supabase: SupabaseClient, tenantId: string):
   return ((data ?? []) as unknown as Linha[]).map((l) => montar(l, nomes, semCozinha, donos));
 }
 
+/** Pedidos escolhidos (fila da impressora), com cada item marcado se sai ou não na cozinha. */
+export async function pedidosPorIds(supabase: SupabaseClient, tenantId: string, ids: string[]): Promise<Pedido[]> {
+  if (!ids.length) return [];
+  const [{ data }, nomes, semCozinha, donos] = await Promise.all([
+    supabase.from("orders").select(COLS).eq("tenant_id", tenantId).in("id", ids).order("criado_em"),
+    nomesEquipe(supabase, tenantId),
+    produtosSemCozinha(supabase, tenantId),
+    donosDaCasa(supabase, tenantId),
+  ]);
+  return ((data ?? []) as unknown as Linha[]).map((l) => montar(l, nomes, semCozinha, donos));
+}
+
 /** Conta aberta da mesa: todos os pedidos da sessão atual. */
 export async function contaDaMesa(supabase: SupabaseClient, tenantId: string, tableId: string) {
   const { data: sessao } = await supabase

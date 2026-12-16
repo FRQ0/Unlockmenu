@@ -2,7 +2,7 @@
 chcp 65001 >nul
 title Instalar impressao da Cozinha
 echo.
-echo  Configurando a impressora, a Cozinha e o Salao...
+echo  Configurando a impressora e o sistema...
 echo.
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$t = Get-Content -Raw -Encoding UTF8 '%~f0'; Invoke-Expression (($t -split '\r?\n#PS#\r?\n')[1])"
 echo.
@@ -33,47 +33,43 @@ try {
   ) | Where-Object { Test-Path $_ } | Select-Object -First 1
   if (-not $chrome) { throw 'Google Chrome nao encontrado. Instale o Chrome e rode este arquivo de novo.' }
 
-  # 3) Duas janelas no mesmo perfil (login uma vez so): Cozinha (imprime) e Salao
+  # 3) Uma janela so (Salao). Ela mesma imprime pedidos, fichas e contas, em qualquer tela do sistema
   $base = 'https://unlock-menu.vercel.app'
   $flags = '--kiosk-printing --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling --user-data-dir="C:\CozinhaPedidos"'
-  $argsCozinha = "$flags $base/app/cozinha"
-  $argsSalao = "$flags --new-window $base/app/garcom"
+  $argsSistema = "$flags $base/app/garcom"
   $shell = New-Object -ComObject WScript.Shell
   $desk = [Environment]::GetFolderPath('Desktop')
   $startup = [Environment]::GetFolderPath('Startup')
 
-  function Atalho($pasta, $nome, $alvo, $argumentos, $descricao, $estilo) {
-    $lnk = $shell.CreateShortcut((Join-Path $pasta $nome))
-    $lnk.TargetPath = $alvo
-    $lnk.Arguments = $argumentos
+  # fecha as janelas antigas (Cozinha + Salao) deste perfil; o Chrome normal nao e tocado
+  Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object { $_.CommandLine -match 'CozinhaPedidos' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  Start-Sleep -Seconds 2
+  # apaga os atalhos antigos
+  foreach ($pasta in @($desk, $startup)) {
+    foreach ($nome in @('Cozinha Pedidos.lnk', 'Salao.lnk', 'Sistema Fabinho.lnk')) {
+      $velho = Join-Path $pasta $nome
+      if (Test-Path $velho) { Remove-Item $velho -Force }
+    }
+  }
+  if (Test-Path 'C:\SistemaFabinho') { Remove-Item 'C:\SistemaFabinho' -Recurse -Force -ErrorAction SilentlyContinue }
+
+  foreach ($pasta in @($desk, $startup)) {
+    $lnk = $shell.CreateShortcut((Join-Path $pasta 'Sistema Fabinho.lnk'))
+    $lnk.TargetPath = $chrome
+    $lnk.Arguments = $argsSistema
     $lnk.IconLocation = "$chrome,0"
-    $lnk.Description = $descricao
-    if ($estilo) { $lnk.WindowStyle = $estilo }
+    $lnk.Description = 'Sistema do Fabinho - Salao, Cozinha e impressora'
+    $lnk.WindowStyle = 3
     $lnk.Save()
   }
-  Atalho $desk 'Cozinha Pedidos.lnk' $chrome $argsCozinha 'Cozinha - imprime os pedidos sozinho' $null
-  Atalho $desk 'Salao.lnk' $chrome $argsSalao 'Salao - mesas, chamados e fichas' $null
+  Write-Host '[OK] Atalho "Sistema Fabinho" na area de trabalho; abre sozinho quando o Windows liga' -ForegroundColor Green
 
-  # abre as duas sozinho quando o Windows liga (uma depois da outra)
-  $pastaSis = 'C:\SistemaFabinho'
-  New-Item -ItemType Directory -Force -Path $pastaSis | Out-Null
-  $cmd = "@echo off`r`nstart `"`" `"$chrome`" $argsCozinha`r`ntimeout /t 8 /nobreak >nul`r`nstart `"`" `"$chrome`" $argsSalao`r`n"
-  Set-Content -Path (Join-Path $pastaSis 'abrir.cmd') -Value $cmd -Encoding ASCII
-  $velho = Join-Path $startup 'Cozinha Pedidos.lnk'
-  if (Test-Path $velho) { Remove-Item $velho -Force }
-  $lnk = $shell.CreateShortcut((Join-Path $startup 'Sistema Fabinho.lnk'))
-  $lnk.TargetPath = (Join-Path $pastaSis 'abrir.cmd')
-  $lnk.WindowStyle = 7
-  $lnk.Description = 'Abre a Cozinha e o Salao quando o computador liga'
-  $lnk.Save()
-  Write-Host '[OK] Atalhos "Cozinha Pedidos" e "Salao" na area de trabalho; os dois abrem sozinhos quando o Windows liga' -ForegroundColor Green
-
-  # 4) Abre as duas agora
-  Start-Process -FilePath (Join-Path $pastaSis 'abrir.cmd') -WindowStyle Minimized
+  # 4) Abre agora
+  Start-Process -FilePath $chrome -ArgumentList $argsSistema
   Write-Host ''
-  Write-Host 'PRONTO! Vao abrir 2 janelas: Cozinha e Salao. Entre com o login (so uma vez).' -ForegroundColor Cyan
-  Write-Host 'Na Cozinha: Impressora > 80 mm > Imprimir teste e marque "Imprimir automatico".' -ForegroundColor Cyan
-  Write-Host 'Deixe as duas abertas (podem ficar uma atras da outra, so nao minimize a Cozinha).' -ForegroundColor Cyan
+  Write-Host 'PRONTO! Vai abrir UMA janela so. Entre com o login (so uma vez).' -ForegroundColor Cyan
+  Write-Host 'Se for a primeira vez: menu Cozinha > Impressora > 80 mm > Imprimir teste e marque "Imprimir automatico".' -ForegroundColor Cyan
+  Write-Host 'Depois pode usar qualquer tela (Salao, Caixa, Cozinha): a impressora imprime sozinha. So nao minimize o Chrome.' -ForegroundColor Cyan
 } catch {
   Write-Host ("ERRO: {0}" -f $_.Exception.Message) -ForegroundColor Red
   Write-Host 'Tire uma foto desta tela e mande para o suporte.' -ForegroundColor Red

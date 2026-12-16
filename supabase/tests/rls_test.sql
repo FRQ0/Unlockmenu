@@ -373,4 +373,8 @@ select public.t_expect_error($q$select public.mandar_imprimir('aaaaaaaa-0000-000
 select public.t_expect_eq($q$select count(*) from public.pegar_impressoes('aaaaaaaa-0000-0000-0000-000000000000')$q$, 0, 'fila de notinhas vazia');
 select public.t_expect_error($q$select public.pegar_impressoes('bbbbbbbb-0000-0000-0000-000000000000')$q$, 'permissão', 'não pega notinha de outro estabelecimento');
 select public.t_expect_error($q$select count(*) from public.impressoes$q$, 'permission denied', 'tabela de notinhas fechada para leitura direta');
+select public.t_expect_eq($q$select jsonb_array_length(public.pegar_para_imprimir('aaaaaaaa-0000-0000-0000-000000000000', 120)->'pedidos')$q$, 0, 'janela sem foco espera antes de pegar pedido novo');
+select public.t_expect_eq($q$select (jsonb_array_length(public.pegar_para_imprimir('aaaaaaaa-0000-0000-0000-000000000000', 0)->'pedidos') > 0)::int$q$, 1, 'janela em uso pega os pedidos novos');
+select public.t_expect_eq($q$select jsonb_array_length(public.pegar_para_imprimir('aaaaaaaa-0000-0000-0000-000000000000', 0)->'pedidos')$q$, 0, 'pedido não sai em dobro');
+select public.t_expect_error($q$select public.pegar_para_imprimir('bbbbbbbb-0000-0000-0000-000000000000', 0)$q$, 'permissão', 'não pega impressão de outro estabelecimento');
 reset role;
