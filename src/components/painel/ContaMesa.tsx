@@ -1,6 +1,7 @@
 "use client";
 // Conta da mesa: tudo que foi pedido desde que a mesa abriu, com total; e o botão de fechar.
 import { useEffect, useState } from "react";
+import { pessoasQuePagaram } from "@/lib/pessoasPagas";
 import { Loader2, Plus, Receipt, Users, Wallet, X } from "lucide-react";
 import { Pagamento, type PixConfig } from "./Pagamento";
 import { preco } from "@/lib/format";
@@ -62,8 +63,16 @@ export function ContaMesa({
   const [fechadaCom, setFechadaCom] = useState<number | null>(null);
   const [porPessoa, setPorPessoa] = useState(true);
   const [cobrarDe, setCobrarDe] = useState<{ nome: string | null; valor: number } | null>(null);
-  const partes = dados ? separarPorPessoa(dados) : [];
-  const temNomes = partes.some((p) => p.nome !== null);
+  const todasPartes = dados ? separarPorPessoa(dados) : [];
+  // quem já pagou tudo some da mesa (a comanda dele fecha); só fica um resumo pequeno
+  const pagaram = dados ? pessoasQuePagaram(dados) : new Set<string>();
+  const saiu = (nome: string | null) => !!nome && pagaram.has(nome.toLowerCase());
+  const partes = todasPartes.filter((x) => !(comPagamento && saiu(x.nome)));
+  const partesPagas = todasPartes.filter((x) => comPagamento && saiu(x.nome));
+  const pedidosAbertos = (dados?.pedidos ?? [])
+    .map((p) => ({ ...p, itens: p.itens.filter((i) => !(comPagamento && saiu(i.cliente))) }))
+    .filter((p) => p.itens.length);
+  const temNomes = todasPartes.some((p) => p.nome !== null);
   const verPorPessoa = temNomes && porPessoa;
 
   const carregar = () => api<Conta>(`/api/app/mesas/${mesa.id}/conta`, "GET").then(setDados).catch((e) => setErro(e.message));
@@ -150,7 +159,12 @@ export function ContaMesa({
                   )}
                 </div>
               ))}
-              {!verPorPessoa && dados.pedidos.map((p) => (
+              {partesPagas.length > 0 && (
+                <p className="mb-2 rounded-xl bg-estado-verde/10 px-3 py-2 text-sm font-semibold text-estado-verde">
+                  Já pagaram e fecharam: {partesPagas.map((x) => `${x.nome} (${preco(x.pago)})`).join(", ")}
+                </p>
+              )}
+              {!verPorPessoa && pedidosAbertos.map((p) => (
                 <div key={p.id} className="border-b border-pedra py-3 last:border-0">
                   <p className="mb-1 flex text-xs font-semibold text-grafite">
                     {new Date(p.criado_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}

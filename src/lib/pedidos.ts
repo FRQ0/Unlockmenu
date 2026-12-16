@@ -23,7 +23,9 @@ type Linha = {
   tables: { nome: string } | null; order_items: { product_id: string | null; nome: string; quantidade: number; preco: number | string; observacao: string | null; cliente: string | null }[];
 };
 
-function montar(l: Linha, nomes: Map<string, string>, semCozinha?: Set<string>): Pedido {
+function montar(l: Linha, nomes: Map<string, string>, semCozinha?: Set<string>, donos?: Set<string>): Pedido {
+  // pedido lançado pelo dono imprime tudo (até cerveja); o dos garçons segue a regra da categoria
+  const doDono = !!(l.criado_por && donos?.has(l.criado_por));
   return {
     id: l.id,
     table_id: l.table_id,
@@ -33,7 +35,7 @@ function montar(l: Linha, nomes: Map<string, string>, semCozinha?: Set<string>):
     observacao: l.observacao,
     criado_em: l.criado_em,
     garcom: l.criado_por ? (nomes.get(l.criado_por)?.split(" ")[0] ?? null) : null,
-    itens: (l.order_items ?? []).map((i) => ({ nome: i.nome, quantidade: i.quantidade, preco: Number(i.preco), observacao: i.observacao, cliente: i.cliente ?? null, ...(semCozinha ? { cozinha: !(i.product_id && semCozinha.has(i.product_id)) } : {}) })),
+    itens: (l.order_items ?? []).map((i) => ({ nome: i.nome, quantidade: i.quantidade, preco: Number(i.preco), observacao: i.observacao, cliente: i.cliente ?? null, ...(semCozinha ? { cozinha: doDono || !(i.product_id && semCozinha.has(i.product_id)) } : {}) })),
   };
 }
 
@@ -48,15 +50,22 @@ async function nomesEquipe(supabase: SupabaseClient, tenantId: string) {
   return new Map((data ?? []).map((m) => [m.user_id as string, m.nome as string]));
 }
 
+/** Quem é dono: o que o dono lança imprime tudo na cozinha, inclusive bebida. */
+export async function donosDaCasa(supabase: SupabaseClient, tenantId: string): Promise<Set<string>> {
+  const { data } = await supabase.from("memberships").select("user_id").eq("tenant_id", tenantId).eq("papel", "dono");
+  return new Set((data ?? []).map((m) => m.user_id as string));
+}
+
 /** Pedidos em andamento (cozinha e garçom). Lido com o cliente do usuário: o RLS isola o estabelecimento. */
 export async function pedidosAtivos(supabase: SupabaseClient, tenantId: string): Promise<Pedido[]> {
   const desde = new Date(Date.now() - 12 * 3600_000).toISOString();
-  const [{ data }, nomes, semCozinha] = await Promise.all([
+  const [{ data }, nomes, semCozinha, donos] = await Promise.all([
     supabase.from("orders").select(COLS).eq("tenant_id", tenantId).in("status", ["novo", "preparando", "pronto"]).is("pago_em", null).gte("criado_em", desde).order("criado_em"),
     nomesEquipe(supabase, tenantId),
     produtosSemCozinha(supabase, tenantId),
+    donosDaCasa(supabase, tenantId),
   ]);
-  return ((data ?? []) as unknown as Linha[]).map((l) => montar(l, nomes, semCozinha));
+  return ((data ?? []) as unknown as Linha[]).map((l) => montar(l, nomes, semCozinha, donos));
 }
 
 /** Conta aberta da mesa: todos os pedidos da sessão atual. */
