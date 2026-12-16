@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { pessoasQuePagaram } from "@/lib/pessoasPagas";
 import { agruparItens } from "@/lib/agrupar";
-import { Loader2, Plus, Printer, Receipt, Users, Wallet, X } from "lucide-react";
+import { ChevronDown, Loader2, Plus, Printer, Receipt, Users, Wallet, X } from "lucide-react";
 import { Pagamento, type PixConfig } from "./Pagamento";
 import { preco } from "@/lib/format";
 import { api } from "./api";
@@ -165,15 +165,15 @@ export function ContaMesa({
                     </p>
                   ))}
                   {comPagamento && (
-                    <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-pedra pt-2 text-sm">
+                    <div className="mt-2 flex items-center gap-2 border-t border-pedra pt-2 text-sm">
                       {x.nome && (
-                        <button onClick={() => imprimirNota(x.nome)} disabled={imprimindoNota !== null} className="btn-secundario px-3 py-2 text-sm" aria-label={`Imprimir conta de ${x.nome}`}>
-                          {imprimindoNota === x.nome ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />} Imprimir
+                        <button onClick={() => imprimirNota(x.nome)} disabled={imprimindoNota !== null} className="btn-secundario shrink-0 px-3 py-2 text-sm" aria-label={`Imprimir conta de ${x.nome}`}>
+                          {imprimindoNota === x.nome ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
                         </button>
                       )}
-                      {x.pago > 0 && <span className="text-grafite">Pagou {preco(x.pago)}</span>}
+                      {x.pago > 0 && <span className="min-w-0 text-xs leading-tight text-grafite">Pagou<br />{preco(x.pago)}</span>}
                       {x.falta > 0 && dados.falta > 0 ? (
-                        <button onClick={() => setCobrarDe({ nome: x.nome, valor: Math.min(x.falta, dados.falta) })} className="btn-escuro ml-auto px-4 py-2 text-sm">
+                        <button onClick={() => setCobrarDe({ nome: x.nome, valor: Math.min(x.falta, dados.falta) })} className="btn-escuro ml-auto shrink-0 whitespace-nowrap px-4 py-2 text-sm">
                           <Wallet className="h-4 w-4" /> Receber {preco(Math.min(x.falta, dados.falta))}
                         </button>
                       ) : (
@@ -183,11 +183,6 @@ export function ContaMesa({
                   )}
                 </div>
               ))}
-              {partesPagas.length > 0 && (
-                <p className="mb-2 rounded-xl bg-estado-verde/10 px-3 py-2 text-sm font-semibold text-estado-verde">
-                  Já pagaram e fecharam: {partesPagas.map((x) => `${x.nome} (${preco(x.pago)})`).join(", ")}
-                </p>
-              )}
               {!verPorPessoa && pedidosAbertos.map((p) => (
                 <div key={p.id} className="border-b border-pedra py-3 last:border-0">
                   <p className="mb-1 flex text-xs font-semibold text-grafite">
@@ -203,43 +198,60 @@ export function ContaMesa({
                   ))}
                 </div>
               ))}
-            </div>
-            <footer className="space-y-2 border-t border-pedra p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-              <p className="flex items-baseline justify-between"><span className="font-semibold text-grafite">Total</span><span className="text-3xl font-extrabold tabular-nums">{preco(dados.total)}</span></p>
-              {comPagamento && dados.pedidos.length > 0 && (
-                <div className="rounded-xl bg-papel p-3 text-sm">
-                  {dados.pagamentos.map((p) => (
-                    <p key={p.id} className="flex items-center gap-2">
-                      <span className="flex-1">{NOME_METODO[p.metodo]}{p.cliente ? ` · ${p.cliente}` : ""}{p.recebido ? ` (troco ${preco(p.recebido - p.valor)})` : ""}</span>
-                      <span className="tabular-nums">{preco(p.valor)}</span>
-                      <button onClick={() => estornar(p.id)} className="text-grafite" aria-label="Desfazer pagamento"><X className="h-3.5 w-3.5" /></button>
-                    </p>
-                  ))}
-                  <p className={`mt-1 flex justify-between font-extrabold ${dados.falta > 0 ? "text-estado-vermelho" : "text-estado-verde"}`}>
-                    <span>{dados.falta > 0 ? "Falta receber" : "Conta paga"}</span><span className="tabular-nums">{preco(dados.falta)}</span>
-                  </p>
-                </div>
+              {comPagamento && dados.pagamentos.length > 0 && (
+                <details className="mt-2 rounded-xl bg-papel text-sm">
+                  <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 font-bold">
+                    <Wallet className="h-4 w-4" />
+                    <span className="flex-1">Pagamentos recebidos ({dados.pagamentos.length})</span>
+                    <span className="tabular-nums text-estado-verde">{preco(dados.pago)}</span>
+                    <ChevronDown className="h-4 w-4 text-grafite" />
+                  </summary>
+                  <div className="space-y-1 border-t border-pedra px-3 py-2">
+                    {partesPagas.length > 0 && <p className="pb-1 text-xs font-semibold text-estado-verde">Já pagaram e saíram da conta: {partesPagas.map((x) => x.nome).join(", ")}</p>}
+                    {dados.pagamentos.map((p) => (
+                      <p key={p.id} className="flex items-center gap-2">
+                        <span className="flex-1">{NOME_METODO[p.metodo]}{p.cliente ? ` · ${p.cliente}` : ""}{p.recebido ? ` (troco ${preco(p.recebido - p.valor)})` : ""}</span>
+                        <span className="tabular-nums">{preco(p.valor)}</span>
+                        <button onClick={() => estornar(p.id)} className="p-1 text-grafite" aria-label="Desfazer pagamento"><X className="h-3.5 w-3.5" /></button>
+                      </p>
+                    ))}
+                  </div>
+                </details>
               )}
+            </div>
+            <footer className="space-y-2 border-t border-pedra px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+              <div className="flex items-end gap-3">
+                <div className="flex-1">
+                  <p className="text-xs font-semibold text-grafite">Total da mesa</p>
+                  <p className="text-2xl font-extrabold tabular-nums leading-tight">{preco(dados.total)}</p>
+                </div>
+                {comPagamento && dados.pedidos.length > 0 && (
+                  <div className="text-right">
+                    <p className={`text-xs font-semibold ${dados.falta > 0 ? "text-estado-vermelho" : "text-estado-verde"}`}>{dados.falta > 0 ? "Falta receber" : "Conta paga"}</p>
+                    <p className={`text-2xl font-extrabold tabular-nums leading-tight ${dados.falta > 0 ? "text-estado-vermelho" : "text-estado-verde"}`}>{dados.falta > 0 ? preco(dados.falta) : "✓"}</p>
+                  </div>
+                )}
+              </div>
               {erro && <p role="alert" className="text-sm font-semibold text-estado-vermelho">{erro}</p>}
               {aviso && <p className="text-sm font-semibold text-estado-verde">{aviso}</p>}
-              {dados.pedidos.length > 0 && (
-                <button onClick={() => imprimirNota(null)} disabled={imprimindoNota !== null} className="btn-secundario w-full py-3">
-                  {imprimindoNota === "__mesa" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />} Imprimir conta da mesa toda
-                </button>
-              )}
-              <div className="grid grid-cols-2 gap-2">
-                <button onClick={onNovoPedido} className="btn-secundario py-3"><Plus className="h-4 w-4" /> Novo pedido</button>
+              <div className={`grid gap-2 whitespace-nowrap ${dados.pedidos.length > 0 ? "grid-cols-[1fr_1fr_1.35fr]" : "grid-cols-2"}`}>
+                {dados.pedidos.length > 0 && (
+                  <button onClick={() => imprimirNota(null)} disabled={imprimindoNota !== null} className="btn-secundario px-2 py-3 text-sm" aria-label="Imprimir conta da mesa toda">
+                    {imprimindoNota === "__mesa" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />} Imprimir
+                  </button>
+                )}
+                <button onClick={onNovoPedido} className="btn-secundario px-2 py-3 text-sm"><Plus className="h-4 w-4" /> Pedido</button>
                 {comPagamento && dados.falta > 0 ? (
-                  <button onClick={() => setPagando(true)} className="btn-escuro py-3"><Wallet className="h-4 w-4" /> {temNomes ? "Receber tudo" : "Receber"}</button>
+                  <button onClick={() => setPagando(true)} className="btn-escuro px-2 py-3 text-sm"><Wallet className="h-4 w-4" /> {temNomes ? "Receber tudo" : "Receber"}</button>
                 ) : !dados.pedidos.length && onLiberar ? (
                   <button
                     onClick={async () => { if (confirm(`Liberar a ${mesa.nome}? O cliente foi embora sem consumir.`)) await onLiberar(); }}
-                    className="btn-escuro py-3"
+                    className="btn-escuro py-3 text-sm"
                   >
                     Liberar mesa
                   </button>
                 ) : (
-                  <button onClick={fechar} disabled={fechando || !dados.pedidos.length} className="btn-escuro py-3">{fechando && <Loader2 className="h-4 w-4 animate-spin" />} Fechar conta</button>
+                  <button onClick={fechar} disabled={fechando || !dados.pedidos.length} className="btn-escuro px-2 py-3 text-sm">{fechando && <Loader2 className="h-4 w-4 animate-spin" />} Fechar conta</button>
                 )}
               </div>
               {cobrarDe && (
