@@ -369,4 +369,8 @@ select public.t_expect_error($q$select public.mandar_fichas_para_cozinha((select
 select public.t_expect_eq($q$select count(*) from public.pegar_fichas_para_imprimir('aaaaaaaa-0000-0000-0000-000000000000')$q$, 2, 'cozinha pega as 2 fichas');
 select public.t_expect_eq($q$select count(*) from public.pegar_fichas_para_imprimir('aaaaaaaa-0000-0000-0000-000000000000')$q$, 0, 'não imprime em dobro');
 select public.t_expect_error($q$select public.pegar_fichas_para_imprimir('bbbbbbbb-0000-0000-0000-000000000000')$q$, 'permissão', 'não pega fichas de outro estabelecimento');
+select public.t_expect_error($q$select public.mandar_imprimir('aaaaaaaa-0000-0000-0000-000000000000', '{"tipo":"conta"}')$q$, 'permissão', 'cozinha não pede notinha de conta');
+select public.t_expect_eq($q$select count(*) from public.pegar_impressoes('aaaaaaaa-0000-0000-0000-000000000000')$q$, 0, 'fila de notinhas vazia');
+select public.t_expect_error($q$select public.pegar_impressoes('bbbbbbbb-0000-0000-0000-000000000000')$q$, 'permissão', 'não pega notinha de outro estabelecimento');
+select public.t_expect_error($q$select count(*) from public.impressoes$q$, 'permission denied', 'tabela de notinhas fechada para leitura direta');
 reset role;

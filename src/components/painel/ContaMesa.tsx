@@ -2,7 +2,8 @@
 // Conta da mesa: tudo que foi pedido desde que a mesa abriu, com total; e o botão de fechar.
 import { useEffect, useState } from "react";
 import { pessoasQuePagaram } from "@/lib/pessoasPagas";
-import { Loader2, Plus, Receipt, Users, Wallet, X } from "lucide-react";
+import { agruparItens } from "@/lib/agrupar";
+import { Loader2, Plus, Printer, Receipt, Users, Wallet, X } from "lucide-react";
 import { Pagamento, type PixConfig } from "./Pagamento";
 import { preco } from "@/lib/format";
 import { api } from "./api";
@@ -30,7 +31,7 @@ function separarPorPessoa(c: Conta): Parte[] {
     x.total = r2(x.total + i.preco * i.quantidade);
   }
   for (const pg of c.pagamentos) parte(pg.cliente && mapa.has(pg.cliente) ? pg.cliente : null).pago += pg.valor;
-  const lista = [...mapa.values()].map((x) => ({ ...x, pago: r2(x.pago), falta: Math.max(0, r2(x.total - x.pago)) }));
+  const lista = [...mapa.values()].map((x) => ({ ...x, itens: agruparItens(x.itens), pago: r2(x.pago), falta: Math.max(0, r2(x.total - x.pago)) }));
   // quem tem nome primeiro; "mesa toda" (sem nome) por último
   return lista.sort((a, b) => (a.nome === null ? 1 : b.nome === null ? -1 : a.nome.localeCompare(b.nome)));
 }
@@ -70,7 +71,7 @@ export function ContaMesa({
   const partes = todasPartes.filter((x) => !(comPagamento && saiu(x.nome)));
   const partesPagas = todasPartes.filter((x) => comPagamento && saiu(x.nome));
   const pedidosAbertos = (dados?.pedidos ?? [])
-    .map((p) => ({ ...p, itens: p.itens.filter((i) => !(comPagamento && saiu(i.cliente))) }))
+    .map((p) => ({ ...p, itens: agruparItens(p.itens.filter((i) => !(comPagamento && saiu(i.cliente)))) }))
     .filter((p) => p.itens.length);
   const temNomes = todasPartes.some((p) => p.nome !== null);
   const verPorPessoa = temNomes && porPessoa;
@@ -80,6 +81,24 @@ export function ContaMesa({
     carregar();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mesa.id]);
+
+  const [imprimindoNota, setImprimindoNota] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  /** manda a notinha (da mesa toda ou de uma pessoa) para a impressora da Cozinha */
+  async function imprimirNota(cliente: string | null) {
+    const k = cliente ?? "__mesa";
+    setErro(null);
+    setAviso(null);
+    setImprimindoNota(k);
+    try {
+      await api(`/api/app/mesas/${mesa.id}/notinha`, "POST", { cliente });
+      setAviso(`Notinha ${cliente ? `de ${cliente}` : "da mesa"} enviada para a impressora.`);
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Erro ao imprimir");
+    } finally {
+      setImprimindoNota(null);
+    }
+  }
 
   async function estornar(id: string) {
     if (!confirm("Desfazer este pagamento?")) return;
@@ -146,7 +165,12 @@ export function ContaMesa({
                     </p>
                   ))}
                   {comPagamento && (
-                    <div className="mt-2 flex items-center gap-2 border-t border-pedra pt-2 text-sm">
+                    <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-pedra pt-2 text-sm">
+                      {x.nome && (
+                        <button onClick={() => imprimirNota(x.nome)} disabled={imprimindoNota !== null} className="btn-secundario px-3 py-2 text-sm" aria-label={`Imprimir conta de ${x.nome}`}>
+                          {imprimindoNota === x.nome ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />} Imprimir
+                        </button>
+                      )}
                       {x.pago > 0 && <span className="text-grafite">Pagou {preco(x.pago)}</span>}
                       {x.falta > 0 && dados.falta > 0 ? (
                         <button onClick={() => setCobrarDe({ nome: x.nome, valor: Math.min(x.falta, dados.falta) })} className="btn-escuro ml-auto px-4 py-2 text-sm">
@@ -197,6 +221,12 @@ export function ContaMesa({
                 </div>
               )}
               {erro && <p role="alert" className="text-sm font-semibold text-estado-vermelho">{erro}</p>}
+              {aviso && <p className="text-sm font-semibold text-estado-verde">{aviso}</p>}
+              {dados.pedidos.length > 0 && (
+                <button onClick={() => imprimirNota(null)} disabled={imprimindoNota !== null} className="btn-secundario w-full py-3">
+                  {imprimindoNota === "__mesa" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />} Imprimir conta da mesa toda
+                </button>
+              )}
               <div className="grid grid-cols-2 gap-2">
                 <button onClick={onNovoPedido} className="btn-secundario py-3"><Plus className="h-4 w-4" /> Novo pedido</button>
                 {comPagamento && dados.falta > 0 ? (

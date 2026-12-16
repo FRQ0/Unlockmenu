@@ -35,8 +35,8 @@ export function Comanda({
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [pessoas, setPessoas] = useState<string[]>([]);
-  const [pessoa, setPessoa] = useState(""); // "" = mesa toda (sem nome)
-  const [novoNome, setNovoNome] = useState<string | null>(null);
+  const [pessoa, setPessoa] = useState(""); // sempre pedido de alguém: "" = ainda sem nome escolhido
+  const [novoNome, setNovoNome] = useState<string | null>(""); // já abre pedindo o nome
 
   // nomes que já pediram nesta mesa
   useEffect(() => {
@@ -75,6 +75,12 @@ export function Comanda({
   const qtdTotal = escolhidos.reduce((s, e) => s + e.qtd, 0);
 
   function somar(id: string, d: number) {
+    if (!pessoa) {
+      setErro("Primeiro digite o nome do cliente (ou escolha um nome) lá em cima.");
+      setNovoNome((n) => n ?? "");
+      return;
+    }
+    setErro(null);
     const k = chave(id);
     setItens((it) => {
       const atual = it[k] ?? { qtd: 0, obs: "" };
@@ -113,26 +119,26 @@ export function Comanda({
 
       {/* Pra quem é: cada pessoa da mesa com sua conta */}
       <div className="border-b border-pedra bg-white px-4 py-2">
-        <p className="mb-1 flex items-center gap-1 text-xs font-semibold text-grafite"><Users className="h-3.5 w-3.5" /> Pra quem é? (para separar a conta)</p>
+        <p className="mb-1 flex items-center gap-1 text-xs font-semibold text-grafite"><Users className="h-3.5 w-3.5" /> Pra quem é? {pessoa ? <span className="text-carvao">Pedindo para: <strong>{pessoa}</strong></span> : <span className="text-estado-vermelho">digite o nome do cliente</span>}</p>
         <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
-          {["", ...pessoas].map((n) => {
-            const q = qtdDe(n);
-            return (
-              <button key={n || "__mesa"} onClick={() => setPessoa(n)} className={`shrink-0 rounded-full px-4 py-2 text-sm font-bold ${pessoa === n ? "bg-areia text-carvao" : "bg-papel"}`}>
-                {n || "Mesa toda"}{q ? ` · ${q}` : ""}
-              </button>
-            );
-          })}
           {novoNome === null ? (
             <button onClick={() => setNovoNome("")} className="flex shrink-0 items-center gap-1 rounded-full border border-dashed border-grafite/40 px-4 py-2 text-sm font-bold text-grafite">
               <UserPlus className="h-4 w-4" /> Pessoa
             </button>
           ) : (
             <form onSubmit={(e) => { e.preventDefault(); adicionarPessoa(); }} className="flex shrink-0 items-center gap-1">
-              <input autoFocus value={novoNome} onChange={(e) => setNovoNome(e.target.value)} placeholder="Nome" maxLength={30} className="campo w-32 py-1.5" />
+              <input autoFocus value={novoNome} onChange={(e) => setNovoNome(e.target.value)} placeholder="Nome do cliente" maxLength={30} enterKeyHint="done" className="campo w-44 py-1.5" />
               <button type="submit" className="rounded-full bg-carvao px-3 py-2 text-sm font-bold text-papel">OK</button>
             </form>
           )}
+          {pessoas.map((n) => {
+            const q = qtdDe(n);
+            return (
+              <button key={n} onClick={() => { setPessoa(n); setNovoNome(null); setErro(null); }} className={`shrink-0 rounded-full px-4 py-2 text-sm font-bold ${pessoa === n ? "bg-areia text-carvao" : "bg-papel"}`}>
+                {n}{q ? ` · ${q}` : ""}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -197,7 +203,7 @@ export function Comanda({
         <input value={obsGeral} onChange={(e) => setObsGeral(e.target.value)} placeholder="Observação do pedido (opcional)" maxLength={200} className="campo mb-2 py-2" />
         {pessoas.length > 0 && qtdTotal > 0 && (
           <p className="mb-2 text-xs text-grafite">
-            {["", ...pessoas].filter((n) => qtdDe(n)).map((n) => `${n || "Mesa toda"}: ${qtdDe(n)}`).join(" · ")}
+            {pessoas.filter((n) => qtdDe(n)).map((n) => `${n}: ${qtdDe(n)}`).join(" · ")}
           </p>
         )}
         {erro && <p role="alert" className="mb-2 text-sm font-semibold text-estado-vermelho">{erro}</p>}

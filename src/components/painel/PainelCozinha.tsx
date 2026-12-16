@@ -10,8 +10,13 @@ import { api } from "./api";
 type Item = { nome: string; quantidade: number; preco: number; observacao: string | null; cliente?: string | null; cozinha?: boolean };
 // ficha vendida no caixa que sai na impressora da cozinha
 type FichaJob = { tipo: "ficha"; codigo: string; nome: string; criado_em: string; qr: string; n: number; de: number };
-type Job = Pedido | FichaJob;
-const ehFicha = (j: Job): j is FichaJob => "tipo" in j && j.tipo === "ficha";
+type ContaJob = {
+  tipo: "conta"; estabelecimento: string; mesa: string; cliente: string | null;
+  itens: { nome: string; quantidade: number; valor: number }[]; total: number; pago: number; falta: number; quando: string;
+};
+type Job = Pedido | FichaJob | ContaJob;
+const ehConta = (j: Job): j is ContaJob => "tipo" in j && j.tipo === "conta";
+const ehFicha = (j: Job): j is FichaJob => "tipo" in j && (j as { tipo?: string }).tipo === "ficha";
 /** Só o que a cozinha prepara: bebidas de categorias marcadas "não imprimir" ficam de fora. */
 const daCozinha = (p: Pedido): Pedido => ({ ...p, itens: p.itens.filter((i) => i.cozinha !== false) });
 type Pedido = { id: string; table_id: string; mesa: string; status: "novo" | "preparando" | "pronto" | "entregue" | "cancelado"; total: number; observacao: string | null; criado_em: string; garcom: string | null; itens: Item[] };
@@ -132,6 +137,28 @@ export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial, comFicha
       sb.removeChannel(canal);
     };
   }, [tenantId, recarregar]);
+
+  // notinha da conta pedida por qualquer aparelho da equipe: sai aqui
+  useEffect(() => {
+    let ocupado = false;
+    const buscar = async () => {
+      if (!autoRef.current || ocupado) return;
+      ocupado = true;
+      try {
+        const r = await fetch("/api/app/impressoes", { method: "POST", cache: "no-store" });
+        if (!r.ok) return;
+        const { impressoes } = (await r.json()) as { impressoes: { conteudo: ContaJob }[] };
+        for (const x of impressoes) if (x.conteudo?.tipo === "conta") imprimir(x.conteudo);
+      } catch {
+        // sem internet: tenta no próximo ciclo
+      } finally {
+        ocupado = false;
+      }
+    };
+    buscar();
+    const t = setInterval(buscar, 4000);
+    return () => clearInterval(t);
+  }, [imprimir]);
 
   // fichas vendidas no caixa (celular) saem aqui, se a impressão automática estiver ligada
   useEffect(() => {
@@ -303,8 +330,39 @@ export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial, comFicha
         </div>
       )}
 
+      {/* Notinha da conta para entregar ao cliente */}
+      {imprimindo && ehConta(imprimindo) && (
+        <div className="ticket" style={{ width: papel === 58 ? "46mm" : "68mm", padding: "2mm 3mm 0 3mm", boxSizing: "content-box" }}>
+          <style>{`@media print { @page { size: ${papel}mm auto; margin: 2mm; } }`}</style>
+          <p style={{ textAlign: "center", fontWeight: 800, fontSize: 15 }}>{imprimindo.estabelecimento}</p>
+          <p style={{ textAlign: "center", fontSize: 13 }}>CONTA · NÃO É DOCUMENTO FISCAL</p>
+          <p style={{ textAlign: "center", fontSize: 20, fontWeight: 900, margin: "6px 0 2px" }}>{imprimindo.mesa}{imprimindo.cliente ? ` · ${imprimindo.cliente}` : ""}</p>
+          <p style={{ textAlign: "center", fontSize: 13 }}>{new Date(imprimindo.quando).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</p>
+          <div style={{ borderTop: "2px dashed #000", margin: "8px 0" }} />
+          {imprimindo.itens.map((i, k) => (
+            <div key={k} style={{ display: "flex", gap: 6, fontSize: papel === 58 ? 13 : 15, margin: "4px 0" }}>
+              <span style={{ fontWeight: 800 }}>{i.quantidade}x</span>
+              <span style={{ flex: 1 }}>{i.nome}</span>
+              <span style={{ whiteSpace: "nowrap" }}>{i.valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</span>
+            </div>
+          ))}
+          <div style={{ borderTop: "2px dashed #000", margin: "8px 0" }} />
+          <div style={{ display: "flex", fontSize: 20, fontWeight: 900 }}>
+            <span style={{ flex: 1 }}>TOTAL</span><span>{imprimindo.total.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</span>
+          </div>
+          {imprimindo.pago > 0 && (
+            <>
+              <div style={{ display: "flex", fontSize: 15 }}><span style={{ flex: 1 }}>Já pago</span><span>{imprimindo.pago.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</span></div>
+              <div style={{ display: "flex", fontSize: 17, fontWeight: 800 }}><span style={{ flex: 1 }}>Falta pagar</span><span>{imprimindo.falta.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</span></div>
+            </>
+          )}
+          <p style={{ textAlign: "center", fontSize: 13, marginTop: 10 }}>Obrigado pela preferência!</p>
+          <div style={{ height: "12mm" }} />
+        </div>
+      )}
+
       {/* Ticket para a impressora térmica (só aparece na impressão) */}
-      {imprimindo && !ehFicha(imprimindo) && (
+      {imprimindo && !ehFicha(imprimindo) && !ehConta(imprimindo) && (
         <div
           className="ticket"
           style={{ width: papel === 58 ? "46mm" : "68mm", padding: "2mm 3mm 0 3mm", minHeight: "75mm", boxSizing: "content-box" }}
