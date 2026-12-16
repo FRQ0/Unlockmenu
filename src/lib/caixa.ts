@@ -9,6 +9,15 @@ export type ResumoCaixa = {
   vendas: { id: string; total: number; criado_em: string; cancelada: boolean; itens: string }[];
 };
 
+/** Quanto entrou em cada forma de pagamento desde uma data (mesas + fichas). */
+export async function recebidoPorMetodo(supabase: SupabaseClient, tenantId: string, desde: string) {
+  const { data } = await supabase.from("pagamentos").select("metodo,valor").eq("tenant_id", tenantId).eq("status", "confirmado").gte("criado_em", desde).limit(50000);
+  const porMetodo = { dinheiro: 0, pix: 0, debito: 0, credito: 0 };
+  for (const p of data ?? []) if (p.metodo in porMetodo) porMetodo[p.metodo as keyof typeof porMetodo] += Number(p.valor);
+  const total = Math.round(Object.values(porMetodo).reduce((a, b) => a + b, 0) * 100) / 100;
+  return { porMetodo, total };
+}
+
 /** Resumo do dia (desde 0h de Brasília): pagamentos de mesas + vendas de fichas. */
 export async function resumoCaixa(supabase: SupabaseClient, tenantId: string): Promise<ResumoCaixa> {
   const desde = inicioPeriodo("hoje").toISOString();

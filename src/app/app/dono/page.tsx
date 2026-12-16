@@ -6,6 +6,7 @@ import { PODE_GERIR, staffPage } from "@/lib/staff";
 import { tenantHas } from "@/lib/plans";
 import { calcularMetricas, calcularVendas, duracao, inicioPeriodo, type CallRow, type EventRow, type OrderItemRow, type OrderRow } from "@/lib/metricas";
 import { preco } from "@/lib/format";
+import { recebidoPorMetodo } from "@/lib/caixa";
 import { GraficoHoras } from "@/components/painel/GraficoHoras";
 
 export const metadata: Metadata = { title: "Painel do dono" };
@@ -25,7 +26,8 @@ export default async function DonoPage({ searchParams }: { searchParams: Promise
   const desde = inicioPeriodo(periodo).toISOString();
 
   const comVendas = tenantHas(tenant, "pedidos");
-  const [{ data: calls }, { data: events }, { data: equipe }, { data: produtos }, { data: orders }, { data: orderItens }] = await Promise.all([
+  const comPagamentos = tenantHas(tenant, "fichas") || tenantHas(tenant, "pagamentos");
+  const [{ data: calls }, { data: events }, { data: equipe }, { data: produtos }, { data: orders }, { data: orderItens }, recebido] = await Promise.all([
     supabase.from("calls").select("table_id,tipo,status,criado_em,aceito_em,atendido_em,atendido_por,aceito_por").eq("tenant_id", tenant.id).gte("criado_em", desde).limit(10000),
     completo
       ? supabase.from("events").select("tipo,product_id").eq("tenant_id", tenant.id).gte("criado_em", desde).limit(50000)
@@ -38,6 +40,7 @@ export default async function DonoPage({ searchParams }: { searchParams: Promise
     comVendas
       ? supabase.from("order_items").select("nome,quantidade,preco,orders!inner(criado_em,status)").eq("tenant_id", tenant.id).gte("orders.criado_em", desde).neq("orders.status", "cancelado").limit(50000)
       : Promise.resolve({ data: [] as OrderItemRow[] }),
+    comPagamentos ? recebidoPorMetodo(supabase, tenant.id, desde) : Promise.resolve(null),
   ]);
   const v = calcularVendas((orders ?? []) as OrderRow[], (orderItens ?? []) as unknown as OrderItemRow[]);
   const m = calcularMetricas((calls ?? []) as CallRow[], (events ?? []) as EventRow[]);
@@ -77,6 +80,29 @@ export default async function DonoPage({ searchParams }: { searchParams: Promise
               <p className="mt-1 text-2xl font-extrabold tabular-nums tracking-tight sm:text-3xl">{t.valor}</p>
             </div>
           ))}
+        </section>
+      )}
+
+      {recebido && (
+        <section className="card mt-3 p-5">
+          <div className="flex flex-wrap items-baseline gap-2">
+            <h2 className="font-bold">Recebido no período</h2>
+            <p className="ml-auto text-2xl font-extrabold tabular-nums">{preco(recebido.total)}</p>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
+            {([
+              ["dinheiro", "Dinheiro"],
+              ["pix", "Pix"],
+              ["debito", "Débito"],
+              ["credito", "Crédito"],
+            ] as const).map(([k, rotulo]) => (
+              <div key={k} className={`rounded-xl p-3 ${k === "dinheiro" ? "bg-estado-verde/10" : "bg-papel"}`}>
+                <p className="text-xs font-semibold text-grafite">{rotulo}</p>
+                <p className="mt-0.5 text-xl font-extrabold tabular-nums">{preco(recebido.porMetodo[k])}</p>
+              </div>
+            ))}
+          </div>
+          <p className="mt-2 text-xs text-grafite">Contas das mesas e fichas do caixa já confirmadas.</p>
         </section>
       )}
 
