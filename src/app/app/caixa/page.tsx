@@ -4,6 +4,7 @@ import { PODE_ATENDER, staffPage } from "@/lib/staff";
 import { tenantHas } from "@/lib/plans";
 import { resumoCaixa } from "@/lib/caixa";
 import { CaixaFichas } from "@/components/painel/CaixaFichas";
+import { FichasAbas } from "@/components/painel/FichasAbas";
 
 export const metadata: Metadata = { title: "Caixa e fichas" };
 
@@ -16,6 +17,8 @@ export default async function CaixaPage() {
     resumoCaixa(supabase, tenant.id),
   ]);
   return (
+    <>
+    <FichasAbas atual="caixa" podeVender />
     <CaixaFichas
       nomeEstabelecimento={tenant.nome}
       categorias={cats ?? []}
@@ -25,5 +28,6 @@ export default async function CaixaPage() {
       infinitepay={tenantHas(tenant, "pagamentos") && !!tenant.infinitepay_handle}
       podeCancelar={membership.papel === "dono" || membership.papel === "gerente"}
     />
+    </>
   );
 }

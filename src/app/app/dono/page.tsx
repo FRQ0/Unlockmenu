@@ -89,19 +89,7 @@ export default async function DonoPage({ searchParams }: { searchParams: Promise
             <h2 className="font-bold">Recebido no período</h2>
             <p className="ml-auto text-2xl font-extrabold tabular-nums">{preco(recebido.total)}</p>
           </div>
-          <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
-            {([
-              ["dinheiro", "Dinheiro"],
-              ["pix", "Pix"],
-              ["debito", "Débito"],
-              ["credito", "Crédito"],
-            ] as const).map(([k, rotulo]) => (
-              <div key={k} className={`rounded-xl p-3 ${k === "dinheiro" ? "bg-estado-verde/10" : "bg-papel"}`}>
-                <p className="text-xs font-semibold text-grafite">{rotulo}</p>
-                <p className="mt-0.5 text-xl font-extrabold tabular-nums">{preco(recebido.porMetodo[k])}</p>
-              </div>
-            ))}
-          </div>
+          {/* a divisão por forma de pagamento ficou escondida (os dados seguem guardados) */}
           <p className="mt-2 text-xs text-grafite">Contas das mesas e fichas do caixa já confirmadas.</p>
         </section>
       )}

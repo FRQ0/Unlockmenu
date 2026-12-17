@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { modoLeveAtual, salvarModoLeve } from "@/lib/modoLeve";
-import { BellRing, ChartColumn, ChefHat, Feather, LogOut, ScanLine, Ticket, Menu, QrCode, Settings, UtensilsCrossed, Users, X } from "lucide-react";
+import { BellRing, ChartColumn, ChefHat, Feather, LogOut, Ticket, Menu, Settings, UtensilsCrossed, X } from "lucide-react";
 import { LogoMarca } from "@/components/ui/Marca";
 import { tenantHas, type TenantPlano } from "@/lib/plans";
 import type { Papel } from "@/lib/types";
@@ -26,13 +26,12 @@ export function PainelNav({ tenant, papel, nome, outros }: Props) {
   const itens = [
     { href: "/app/garcom", nome: "Salão", icone: BellRing, mostra: papel !== "cozinha" || !tenantHas(tenant, "pedidos") },
     { href: "/app/cozinha", nome: "Cozinha", icone: ChefHat, mostra: tenantHas(tenant, "pedidos") && papel !== "garcom" },
-    { href: "/app/caixa", nome: "Caixa e fichas", icone: Ticket, mostra: tenantHas(tenant, "fichas") && papel !== "cozinha" },
-    { href: "/app/fichas", nome: "Validar fichas", icone: ScanLine, mostra: tenantHas(tenant, "fichas") },
+    // uma entrada só para fichas: vender e validar ficam em abas na mesma tela
+    { href: papel === "cozinha" ? "/app/fichas" : "/app/caixa", nome: "Fichas", icone: Ticket, mostra: tenantHas(tenant, "fichas"), tambem: ["/app/caixa", "/app/fichas"] },
     { href: "/app/dono", nome: "Painel do dono", icone: ChartColumn, mostra: gere && tenantHas(tenant, "painel_dono_basico") },
     { href: "/app/cardapio", nome: "Cardápio", icone: UtensilsCrossed, mostra: gere },
-    { href: "/app/mesas", nome: "Mesas e QR", icone: QrCode, mostra: gere },
-    { href: "/app/equipe", nome: "Equipe", icone: Users, mostra: papel === "dono" },
-    { href: "/app/config", nome: "Estabelecimento", icone: Settings, mostra: gere },
+    // o que se mexe pouco (mesas, equipe, dados da casa) fica dentro de Ajustes
+    { href: "/app/ajustes", nome: "Ajustes", icone: Settings, mostra: gere, tambem: ["/app/mesas", "/app/equipe", "/app/config"] },
   ].filter((i) => i.mostra);
 
   async function sair() {
@@ -64,7 +63,7 @@ export function PainelNav({ tenant, papel, nome, outros }: Props) {
       </div>
       <nav className="mt-4 flex-1 space-y-1 px-3">
         {itens.map((i) => {
-          const on = path.startsWith(i.href);
+          const on = path.startsWith(i.href) || ("tambem" in i && !!i.tambem?.some((h) => path.startsWith(h)));
           return (
             <Link
               key={i.href}

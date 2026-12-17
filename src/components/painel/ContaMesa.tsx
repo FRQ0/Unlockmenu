@@ -110,6 +110,25 @@ export function ContaMesa({
     }
   }
 
+  /** Um toque: registra o que falta como pago na maquininha e já fecha a mesa. */
+  async function pagoNaMaquininha() {
+    if (!dados) return;
+    if (!confirm(`${mesa.nome}: pago na maquininha ${preco(dados.falta)}? A mesa será fechada.`)) return;
+    setErro(null);
+    setFechando(true);
+    try {
+      // não existe "maquininha" como forma no banco; grava como cartão (crédito) só para o valor fechar
+      if (dados.falta > 0) await api(`/api/app/mesas/${mesa.id}/pagamentos`, "POST", { pagamentos: [{ metodo: "credito", valor: dados.falta }] });
+      const r = await api<{ total: number }>(`/api/app/mesas/${mesa.id}/fechar`, "POST");
+      setFechadaCom(r.total);
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Erro");
+      carregar();
+    } finally {
+      setFechando(false);
+    }
+  }
+
   async function fechar() {
     if (!confirm(`Fechar a conta da ${mesa.nome}${dados ? ` no valor de ${preco(dados.total)}` : ""}?`)) return;
     setErro(null);
@@ -242,7 +261,7 @@ export function ContaMesa({
                 )}
                 <button onClick={onNovoPedido} className="btn-secundario px-2 py-3 text-sm"><Plus className="h-4 w-4" /> Pedido</button>
                 {comPagamento && dados.falta > 0 ? (
-                  <button onClick={() => setPagando(true)} className="btn-escuro px-2 py-3 text-sm"><Wallet className="h-4 w-4" /> {temNomes ? "Receber tudo" : "Receber"}</button>
+                  <button onClick={pagoNaMaquininha} disabled={fechando} className="btn-escuro px-2 py-3 text-sm">{fechando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wallet className="h-4 w-4" />} Pago na maquininha</button>
                 ) : !dados.pedidos.length && onLiberar ? (
                   <button
                     onClick={async () => { if (confirm(`Liberar a ${mesa.nome}? O cliente foi embora sem consumir.`)) await onLiberar(); }}
@@ -254,6 +273,9 @@ export function ContaMesa({
                   <button onClick={fechar} disabled={fechando || !dados.pedidos.length} className="btn-escuro px-2 py-3 text-sm">{fechando && <Loader2 className="h-4 w-4 animate-spin" />} Fechar conta</button>
                 )}
               </div>
+              {comPagamento && dados.falta > 0 && (
+                <button onClick={() => setPagando(true)} className="w-full py-1 text-center text-sm font-semibold text-grafite underline">Receber de outro jeito (Pix, dinheiro, por pessoa)</button>
+              )}
               {cobrarDe && (
                 <Pagamento
                   titulo={`${mesa.nome} · ${cobrarDe.nome ?? "Mesa toda"}`}

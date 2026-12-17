@@ -2,7 +2,7 @@
 // Painel do garçom: tempo real (Supabase Realtime + RLS), som, vibração, cronômetro,
 // alerta de atraso e filtro por setor. Recursos ligados conforme o plano (definido no servidor).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Bell, BellRing, Check, ClipboardList, Footprints, Receipt, TriangleAlert, Volume2, Wifi, WifiOff } from "lucide-react";
+import { Bell, BellRing, Check, ClipboardList, Receipt, TriangleAlert, Volume2, Wifi, WifiOff } from "lucide-react";
 import { autenticarRealtime, realtimeClient } from "@/lib/supabase/browser";
 import { minutosDesde } from "@/lib/format";
 import { Cronometro } from "./Cronometro";
@@ -359,26 +359,17 @@ export function PainelGarcom({ tenantId, inicial, recursos, alertaMinutos, geren
                     <Cronometro desde={c.criado_em} className="font-mono text-lg font-bold tabular-nums" />
                   </div>
                   <div className="flex items-center gap-2 p-3">
-                    {c.status === "a_caminho" ? (
-                      cardapio && podeAtender ? (
-                        <button onClick={() => setComanda({ id: c.table_id, nome: nomeMesa.get(c.table_id) ?? "Mesa" })} className="btn-escuro flex-1">
-                          <ClipboardList className="h-4 w-4" /> Anotar pedido
-                        </button>
-                      ) : (
-                        <span className="flex flex-1 items-center gap-1.5 text-sm font-semibold text-estado-verde">
-                          <Footprints className="h-4 w-4" /> {c.aceito_nome ?? "Alguém"} a caminho
-                        </span>
-                      )
-                    ) : podeAtender ? (
-                      <button disabled={ocupado === c.id} onClick={() => atualizar(c.id, "a_caminho")} className="btn-escuro flex-1">
-                        <Footprints className="h-4 w-4" /> Estou indo
+                    {/* um toque só: o garçom vai até a mesa e marca como atendido */}
+                    {podeAtender ? (
+                      <button disabled={ocupado === c.id} onClick={() => atualizar(c.id, "atendido")} className="btn-escuro flex-1">
+                        <Check className="h-4 w-4" /> Atendido
                       </button>
                     ) : (
                       <span className="flex-1 text-sm text-grafite">Aguardando</span>
                     )}
-                    {podeAtender && (
-                      <button disabled={ocupado === c.id} onClick={() => atualizar(c.id, "atendido")} className="btn-secundario flex-1">
-                        <Check className="h-4 w-4" /> Atendido
+                    {cardapio && podeAtender && (
+                      <button onClick={() => setComanda({ id: c.table_id, nome: nomeMesa.get(c.table_id) ?? "Mesa" })} className="btn-secundario flex-1">
+                        <ClipboardList className="h-4 w-4" /> Anotar pedido
                       </button>
                     )}
                   </div>
@@ -439,11 +430,8 @@ export function PainelGarcom({ tenantId, inicial, recursos, alertaMinutos, geren
               {sel.area ? ` · ${sel.area}` : ""}
             </p>
             <div className="mt-4 grid gap-2">
-              {selChamado && podeAtender && selChamado.status === "aberto" && (
-                <button onClick={() => atualizar(selChamado.id, "a_caminho")} className="btn-escuro py-3"><Footprints className="h-4 w-4" /> Estou indo</button>
-              )}
               {selChamado && podeAtender && (
-                <button onClick={() => atualizar(selChamado.id, "atendido")} className="btn-secundario py-3"><Check className="h-4 w-4" /> Atendido</button>
+                <button onClick={() => atualizar(selChamado.id, "atendido")} className="btn-escuro py-3"><Check className="h-4 w-4" /> Atendido</button>
               )}
               {cardapio && podeAtender && (
                 <button onClick={() => { setComanda({ id: sel.id, nome: sel.nome }); setSelecionada(null); }} className="btn-escuro py-3"><ClipboardList className="h-4 w-4" /> Fazer pedido</button>
