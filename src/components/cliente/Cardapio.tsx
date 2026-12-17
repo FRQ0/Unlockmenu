@@ -1,4 +1,5 @@
 "use client";
+import { LogoCasa } from "./TenantTema";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Play, Search, Star } from "lucide-react";
@@ -51,11 +52,6 @@ export function Cardapio({ tenant, mesa, categorias, produtos }: Props) {
 
   return (
     <main className="mx-auto min-h-dvh max-w-2xl pb-10">
-      {/* logo da casa em destaque no topo do cardápio (some ao rolar) */}
-      <div className="flex justify-center px-4 pt-[max(1rem,env(safe-area-inset-top))]">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/brand/fabinho-logo.webp" alt="Espetaria e Assados do Fabinho" width={128} height={128} className="h-32 w-32 rounded-full shadow-suave" />
-      </div>
       <header className="sticky top-0 z-20 bg-papel/95 px-4 pb-3 pt-[max(.75rem,env(safe-area-inset-top))] backdrop-blur">
         {voltar && (
           <Link href={voltar} className="mb-3 inline-flex items-center gap-1.5 text-sm font-semibold text-grafite">
@@ -63,8 +59,7 @@ export function Cardapio({ tenant, mesa, categorias, produtos }: Props) {
           </Link>
         )}
         <div className="flex items-center gap-3">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/fabinho-logo.webp" alt="" width={44} height={44} className="h-11 w-11 shrink-0 rounded-full" />
+          <LogoCasa tenant={tenant} size={56} />
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-base font-extrabold">{tenant.nome}</h1>
             <p className="text-[11px] font-bold uppercase tracking-wider text-grafite">

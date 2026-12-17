@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Bell, BookOpen, Receipt, Footprints, Check, Star, Loader2 } from "lucide-react";
-import { IconeInstagram, LogoTenant } from "./TenantTema";
+import { IconeInstagram, LogoCasa } from "./TenantTema";
 
 type Estado =
   | { fase: "livre" }
@@ -130,7 +130,7 @@ export function MesaCliente({ tenant, mesa }: Props) {
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col px-5 pb-8 pt-[max(2rem,env(safe-area-inset-top))]">
       <header className="flex flex-col items-center text-center">
-        <LogoTenant tenant={tenant} size={76} />
+        <LogoCasa tenant={tenant} size={120} />
         <h1 className="mt-3 text-lg font-extrabold tracking-tight">{tenant.nome}</h1>
         <div className="mt-2 flex items-center gap-2">
           <span className="selo bg-white text-carvao shadow-suave">{mesa.nome}</span>

@@ -48,3 +48,12 @@ export function Indisponivel({ nome }: { nome?: string }) {
     </main>
   );
 }
+
+/** Logo da casa: a Espetaria do Fabinho usa o logo dela (ampliado); os outros seguem o logo cadastrado. */
+export function LogoCasa({ tenant, size = 64 }: { tenant: Pick<TenantPublico, "nome" | "logo_url">; size?: number }) {
+  if (/fabinho/i.test(tenant.nome)) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src="/brand/fabinho-logo.webp" alt={tenant.nome} width={size} height={size} className="shrink-0 rounded-full shadow-suave" style={{ width: size, height: size }} />;
+  }
+  return <LogoTenant tenant={tenant} size={size} />;
+}
