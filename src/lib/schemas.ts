@@ -163,7 +163,7 @@ export const pedidoCriar = z
   .object({
     table_id: uuid,
     itens: z
-      .array(z.object({ product_id: uuid, quantidade: z.number().int().min(1).max(50), observacao: z.string().trim().max(200).optional(), cliente: z.string().trim().min(1).max(30).optional() }).strict())
+      .array(z.object({ product_id: uuid, quantidade: z.number().int().min(1).max(50), observacao: z.string().trim().max(200).optional(), cliente: z.string().trim().min(1).max(30).optional(), espeto_id: uuid.optional() }).strict())
       .min(1)
       .max(50),
     observacao: z.string().trim().max(200).optional(),

@@ -7,12 +7,13 @@ import { pessoasQuePagaram } from "@/lib/pessoasPagas";
 import { Loader2, Minus, Plus, Search, Send, UserPlus, Users, X } from "lucide-react";
 import { preco } from "@/lib/format";
 import { api } from "./api";
+import { nomeCurtoEspeto, opcoesEspeto, pedeEspeto, precoComEspeto } from "@/lib/espeto";
 
 export type ProdutoComanda = { id: string; nome: string; preco: number; categoria_id: string | null; disponivel: boolean };
 export type CategoriaComanda = { id: string; nome: string };
 
 type Linha = { qtd: number; obs: string };
-const SEP = "\u0001"; // chave = pessoa + SEP + produto
+const SEP = "\u0001"; // chave = pessoa + SEP + produto (+ SEP + espetinho, na jantinha com espeto)
 
 export function Comanda({
   mesa,
@@ -58,7 +59,10 @@ export function Comanda({
     if (!existente) setPessoas((l) => [...l, n]);
     setPessoa(existente ?? n);
   }
-  const chave = (id: string) => `${pessoa}${SEP}${id}`;
+  const chave = (id: string, espeto?: string) => `${pessoa}${SEP}${id}${espeto ? `${SEP}${espeto}` : ""}`;
+  const [escolherEspeto, setEscolherEspeto] = useState<ProdutoComanda | null>(null);
+  const espetos = useMemo(() => opcoesEspeto(produtos, categorias), [produtos, categorias]);
+  const comEspeto = (p: ProdutoComanda) => pedeEspeto(p.nome) && espetos.length > 0;
 
   const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "");
   const lista = useMemo(
@@ -67,21 +71,26 @@ export function Comanda({
   );
   const porId = new Map(produtos.map((p) => [p.id, p]));
   const escolhidos = Object.entries(itens).filter(([, l]) => l.qtd > 0).map(([k, l]) => {
-    const [quem, id] = k.split(SEP);
-    return { k, quem, id, ...l };
+    const [quem, id, espeto] = k.split(SEP);
+    return { k, quem, id, espeto: espeto || undefined, ...l };
   });
-  const total = escolhidos.reduce((s, e) => s + (porId.get(e.id)?.preco ?? 0) * e.qtd, 0);
+  const precoDe = (id: string, espeto?: string) => {
+    const p = porId.get(id)?.preco ?? 0;
+    const e = espeto ? porId.get(espeto) : undefined;
+    return e ? precoComEspeto(p, e, espetos) : p;
+  };
+  const total = escolhidos.reduce((s, e) => s + precoDe(e.id, e.espeto) * e.qtd, 0);
   const qtdDe = (quem: string) => escolhidos.filter((e) => e.quem === quem).reduce((s, e) => s + e.qtd, 0);
   const qtdTotal = escolhidos.reduce((s, e) => s + e.qtd, 0);
 
-  function somar(id: string, d: number) {
+  function somar(id: string, d: number, espeto?: string) {
     if (!pessoa) {
       setErro("Primeiro digite o nome do cliente (ou escolha um nome) lá em cima.");
       setNovoNome((n) => n ?? "");
       return;
     }
     setErro(null);
-    const k = chave(id);
+    const k = chave(id, espeto);
     setItens((it) => {
       const atual = it[k] ?? { qtd: 0, obs: "" };
       const qtd = Math.max(0, Math.min(50, atual.qtd + d));
@@ -95,7 +104,7 @@ export function Comanda({
     try {
       await api("/api/app/pedidos", "POST", {
         table_id: mesa.id,
-        itens: escolhidos.map((e) => ({ product_id: e.id, quantidade: e.qtd, ...(e.obs.trim() ? { observacao: e.obs.trim() } : {}), ...(e.quem ? { cliente: e.quem } : {}) })),
+        itens: escolhidos.map((e) => ({ product_id: e.id, quantidade: e.qtd, ...(e.espeto ? { espeto_id: e.espeto } : {}), ...(e.obs.trim() ? { observacao: e.obs.trim() } : {}), ...(e.quem ? { cliente: e.quem } : {}) })),
         ...(obsGeral.trim() ? { observacao: obsGeral.trim() } : {}),
       });
       navigator.vibrate?.(80);
@@ -158,6 +167,48 @@ export function Comanda({
 
       <ul className="flex-1 space-y-2 rolagem px-4 py-3">
         {lista.map((p) => {
+          if (comEspeto(p)) {
+            // jantinha com espeto: cada espetinho escolhido vira uma linha
+            const linhas = espetos.map((e) => ({ e, k: chave(p.id, e.id) })).filter(({ k }) => (itens[k]?.qtd ?? 0) > 0);
+            return (
+              <li key={p.id} className={`card p-3 ${p.disponivel ? "" : "opacity-50"}`}>
+                <div className="flex items-center gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-bold leading-snug">{p.nome}</p>
+                    <p className="text-sm text-grafite">{p.disponivel ? `${preco(p.preco)} · escolha o espetinho` : "Esgotado"}</p>
+                  </div>
+                  {p.disponivel && (
+                    <button onClick={() => (pessoa ? setEscolherEspeto(p) : somar(p.id, 0))} className="flex h-11 w-11 items-center justify-center rounded-xl bg-carvao text-papel" aria-label="Escolher espetinho"><Plus className="h-4 w-4" /></button>
+                  )}
+                </div>
+                {linhas.map(({ e, k }) => {
+                  const l = itens[k];
+                  return (
+                    <div key={k} className="mt-2 rounded-xl bg-papel p-2">
+                      <div className="flex items-center gap-2">
+                        <p className="min-w-0 flex-1 text-sm font-bold">Espeto: {nomeCurtoEspeto(e.nome)} <span className="font-normal text-grafite">· {preco(precoDe(p.id, e.id))}</span></p>
+                        <button onClick={() => somar(p.id, -1, e.id)} className="flex h-10 w-10 items-center justify-center rounded-xl bg-pedra" aria-label="Menos"><Minus className="h-4 w-4" /></button>
+                        <span className="w-7 text-center text-lg font-extrabold tabular-nums">{l.qtd}</span>
+                        <button onClick={() => somar(p.id, 1, e.id)} className="flex h-10 w-10 items-center justify-center rounded-xl bg-carvao text-papel" aria-label="Mais"><Plus className="h-4 w-4" /></button>
+                      </div>
+                      {obsAberta === k || l.obs ? (
+                        <input
+                          autoFocus={obsAberta === k}
+                          value={l.obs}
+                          onChange={(ev) => setItens((it) => ({ ...it, [k]: { ...(it[k] ?? { qtd: 1 }), obs: ev.target.value } }))}
+                          placeholder="Observação (ex.: sem cebola, ao ponto)"
+                          maxLength={170}
+                          className="campo mt-2 py-2"
+                        />
+                      ) : (
+                        <button onClick={() => setObsAberta(k)} className="mt-1 text-xs font-semibold text-areia-escura">+ observação</button>
+                      )}
+                    </div>
+                  );
+                })}
+              </li>
+            );
+          }
           const k = chave(p.id);
           const l = itens[k];
           const q = l?.qtd ?? 0;
@@ -212,6 +263,27 @@ export function Comanda({
           {qtdTotal ? `Enviar para a cozinha · ${qtdTotal} ${qtdTotal === 1 ? "item" : "itens"} · ${preco(total)}` : "Escolha os pratos"}
         </button>
       </footer>
+
+      {escolherEspeto && (
+        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-carvao/50 sm:items-center" onClick={() => setEscolherEspeto(null)}>
+          <div role="dialog" aria-label="Qual espetinho?" className="max-h-[80dvh] w-full max-w-md rolagem rounded-t-2xl bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:rounded-2xl" onClick={(ev) => ev.stopPropagation()}>
+            <div className="mb-2 flex items-center gap-2">
+              <p className="flex-1 text-lg font-extrabold">Qual espetinho? <span className="block text-sm font-normal text-grafite">{escolherEspeto.nome} · {pessoa}</span></p>
+              <button onClick={() => setEscolherEspeto(null)} className="rounded-full p-2" aria-label="Fechar"><X className="h-5 w-5" /></button>
+            </div>
+            <ul className="space-y-2">
+              {espetos.map((e) => (
+                <li key={e.id}>
+                  <button onClick={() => { somar(escolherEspeto.id, 1, e.id); setEscolherEspeto(null); }} className="flex w-full items-center gap-2 rounded-xl bg-papel px-4 py-3 text-left">
+                    <span className="flex-1 font-bold">{nomeCurtoEspeto(e.nome)}</span>
+                    <span className="text-sm text-grafite">{preco(precoDe(escolherEspeto.id, e.id))}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

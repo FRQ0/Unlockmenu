@@ -24,7 +24,7 @@ type Linha = {
 };
 
 function montar(l: Linha, nomes: Map<string, string>, semCozinha?: Set<string>, donos?: Set<string>): Pedido {
-  // pedido lançado pelo dono imprime tudo (até cerveja); o dos garçons segue a regra da categoria
+  // pedido lançado pelo dono ou gerente imprime tudo (até cerveja); o dos garçons não imprime bebida
   const doDono = !!(l.criado_por && donos?.has(l.criado_por));
   return {
     id: l.id,
@@ -39,10 +39,21 @@ function montar(l: Linha, nomes: Map<string, string>, semCozinha?: Set<string>, 
   };
 }
 
-/** Produtos cujas categorias não imprimem na cozinha. */
+/** Categoria de bebida pelo nome (cerveja, refrigerante, suco, água, copos...). */
+const BEBIDA = /cervej|chopp|refri|bebida|suco|agua|energetic|drink|dose|copo|caipir|cacha|pinga|vodka|whisk|vinho/;
+export const ehCategoriaDeBebida = (nome: string) => BEBIDA.test(nome.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, ""));
+
+/** Produtos que não imprimem na cozinha quando o garçom lança: categoria marcada "não imprimir" ou categoria de bebida. */
 export async function produtosSemCozinha(supabase: SupabaseClient, tenantId: string): Promise<Set<string>> {
-  const { data } = await supabase.from("products").select("id,categories!inner(imprimir_cozinha)").eq("tenant_id", tenantId).eq("categories.imprimir_cozinha", false);
-  return new Set((data ?? []).map((p) => p.id as string));
+  const { data } = await supabase.from("products").select("id,categories!inner(nome,imprimir_cozinha)").eq("tenant_id", tenantId);
+  return new Set(
+    ((data ?? []) as unknown as { id: string; categories: { nome: string; imprimir_cozinha: boolean | null } | { nome: string; imprimir_cozinha: boolean | null }[] }[])
+      .filter((p) => {
+        const c = Array.isArray(p.categories) ? p.categories[0] : p.categories;
+        return !!c && (c.imprimir_cozinha === false || ehCategoriaDeBebida(c.nome));
+      })
+      .map((p) => p.id),
+  );
 }
 
 async function nomesEquipe(supabase: SupabaseClient, tenantId: string) {
@@ -50,9 +61,9 @@ async function nomesEquipe(supabase: SupabaseClient, tenantId: string) {
   return new Map((data ?? []).map((m) => [m.user_id as string, m.nome as string]));
 }
 
-/** Quem é dono: o que o dono lança imprime tudo na cozinha, inclusive bebida. */
+/** Dono e gerente: o que eles lançam imprime tudo na cozinha, inclusive bebida. O do garçom não imprime bebida. */
 export async function donosDaCasa(supabase: SupabaseClient, tenantId: string): Promise<Set<string>> {
-  const { data } = await supabase.from("memberships").select("user_id").eq("tenant_id", tenantId).eq("papel", "dono");
+  const { data } = await supabase.from("memberships").select("user_id").eq("tenant_id", tenantId).in("papel", ["dono", "gerente"]);
   return new Set((data ?? []).map((m) => m.user_id as string));
 }
 
