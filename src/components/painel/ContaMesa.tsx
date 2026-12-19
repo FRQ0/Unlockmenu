@@ -1,7 +1,7 @@
 "use client";
 // Conta da mesa: tudo que foi pedido desde que a mesa abriu, com total; e o botão de fechar.
 import { useEffect, useState } from "react";
-import { pessoasQuePagaram } from "@/lib/pessoasPagas";
+import { jaPagou, pessoasQuePagaram } from "@/lib/pessoasPagas";
 import { agruparItens } from "@/lib/agrupar";
 import { ChevronDown, Loader2, Plus, Printer, Receipt, Users, Wallet, X } from "lucide-react";
 import { Pagamento, type PixConfig } from "./Pagamento";
@@ -67,7 +67,7 @@ export function ContaMesa({
   const todasPartes = dados ? separarPorPessoa(dados) : [];
   // quem já pagou tudo some da mesa (a comanda dele fecha); só fica um resumo pequeno
   const pagaram = dados ? pessoasQuePagaram(dados) : new Set<string>();
-  const saiu = (nome: string | null) => !!nome && pagaram.has(nome.toLowerCase());
+  const saiu = (nome: string | null) => jaPagou(pagaram, nome);
   const partes = todasPartes.filter((x) => !(comPagamento && saiu(x.nome)));
   const partesPagas = todasPartes.filter((x) => comPagamento && saiu(x.nome));
   const pedidosAbertos = (dados?.pedidos ?? [])
