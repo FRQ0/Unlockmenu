@@ -20,7 +20,8 @@ export const POST = staffRoute<{ id: string }>(PODE_ATENDER, async ({ supabase, 
     supabase.from("tables").select("nome").eq("id", tableId).eq("tenant_id", tenant.id).maybeSingle(),
   ]);
   if (!mesa) throw new HttpError(404, "Mesa não encontrada.");
-  const eh = (n: string | null) => !!n && n.toLowerCase() === cliente?.toLowerCase();
+  // mesmo nome do cartão da conta (exato), para a notinha bater com o que aparece na tela
+  const eh = (n: string | null) => !!n && n.trim() === cliente;
   const itens = agruparItens(conta.pedidos.flatMap((p) => p.itens).filter((i) => (cliente ? eh(i.cliente) : true)))
     .map((i) => ({ nome: i.nome, quantidade: i.quantidade, valor: r2(i.preco * i.quantidade) }));
   if (!itens.length) throw new HttpError(400, "Nada para imprimir nesta conta.");
