@@ -1,13 +1,18 @@
 // Cardápio de delivery: monta a lista, guarda a sacola e manda o pedido pronto no WhatsApp.
-// Os produtos e o número do WhatsApp ficam em cardapio.js.
+// Dados: no site avulso vêm de cardapio.js (LOJA e CARDAPIO); dentro do sistema do bar vêm
+// do bloco <script id="delivery-dados" type="application/json"> que a página escreve.
 {
+  const _el = document.getElementById("delivery-dados");
+  const _d = _el ? JSON.parse(_el.textContent) : null;
+  const L = _d ? _d.loja : LOJA;
+  const C = _d ? _d.cardapio : CARDAPIO;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const real = (n) => "R$ " + Number(n).toFixed(2).replace(".", ",");
   const slug = (s) => s.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "").replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
 
   // produtos com id
-  const cats = CARDAPIO.map((c) => ({
+  const cats = C.map((c) => ({
     ...c,
     id: slug(c.categoria),
     itens: c.itens.filter((i) => i.disponivel !== false).map((i) => ({ ...i, id: slug(i.nome) })),
@@ -31,7 +36,7 @@
 
   // sacola: chave = id do produto (+ "|" + escolha)
   let sacola = {};
-  const LS = "fabinho-pedido-v1";
+  const LS = "delivery-" + ((L.sistemaDoBar && L.sistemaDoBar.slug) || "loja") + "-v1";
   const campos = ["cli-nome", "cli-end", "cli-ref", "cli-pag", "cli-troco", "cli-obs"];
 
   const linhas = () => Object.entries(sacola).filter(([, q]) => q > 0).map(([k, q]) => {
@@ -59,7 +64,7 @@
     if (d.sacola && typeof d.sacola === "object") sacola = d.sacola;
     if (d.f) {
       for (const c of campos) if (typeof d.f[c] === "string") $(c).value = d.f[c];
-      if (d.f.tipo === "retirada" && LOJA.retirada) $("tipo-retirada").checked = true;
+      if (d.f.tipo === "retirada" && L.retirada) $("tipo-retirada").checked = true;
     }
   }
 
@@ -105,10 +110,10 @@
         <div class="qtd"><button class="menos" data-lmenos="${esc(l.k)}" aria-label="Tirar um">−</button><span>${l.q}</span><button data-lmais="${esc(l.k)}" aria-label="Pôr mais um">+</button></div>
       </li>`).join("") : `<li>Sua sacola está vazia.</li>`;
     const entrega = $("tipo-entrega").checked;
-    const taxa = entrega && typeof LOJA.taxaEntrega === "number" ? LOJA.taxaEntrega : 0;
+    const taxa = entrega && typeof L.taxaEntrega === "number" ? L.taxaEntrega : 0;
     $("subtotal").textContent = real(total() + taxa);
     $("nota-taxa").textContent = !entrega ? "Retirada no local, sem taxa."
-      : typeof LOJA.taxaEntrega === "number" ? `Já com a taxa de entrega de ${real(LOJA.taxaEntrega)}.`
+      : typeof L.taxaEntrega === "number" ? `Já com a taxa de entrega de ${real(L.taxaEntrega)}.`
       : "A taxa de entrega é combinada pelo WhatsApp.";
     $("bloco-end").hidden = !entrega;
     $("bloco-troco").hidden = $("cli-pag").value !== "Dinheiro";
@@ -118,9 +123,9 @@
   function mensagem() {
     const entrega = $("tipo-entrega").checked;
     const ls = linhas();
-    const taxa = entrega && typeof LOJA.taxaEntrega === "number" ? LOJA.taxaEntrega : 0;
+    const taxa = entrega && typeof L.taxaEntrega === "number" ? L.taxaEntrega : 0;
     const t = [];
-    t.push(`*Pedido · ${LOJA.nome}*`, "");
+    t.push(`*Pedido · ${L.nome}*`, "");
     for (const l of ls) {
       t.push(`${l.q}x ${l.item.nome}${l.esp ? ` (${curto(l.esp.nome)})` : ""} · ${real(l.preco * l.q)}`);
     }
@@ -143,7 +148,7 @@
   }
 
   function linkWhats() {
-    const num = String(LOJA.whatsapp || "").replace(/\D/g, "");
+    const num = String(L.whatsapp || "").replace(/\D/g, "");
     return `https://wa.me/${num}?text=${encodeURIComponent(mensagem())}`;
   }
 
@@ -234,7 +239,7 @@
 
   // manda também para o sistema do bar (se a chave estiver ligada). O WhatsApp sai de qualquer jeito.
   function mandarProSistema() {
-    const sb = LOJA.sistemaDoBar;
+    const sb = L.sistemaDoBar;
     if (!sb || !sb.ligado || !sb.endereco) return;
     const entrega = $("tipo-entrega").checked;
     const v = (id) => $(id).value.trim() || undefined;
@@ -255,9 +260,12 @@
     nota.hidden = false;
     nota.textContent = "Registrando o pedido no caixa do bar…";
     fetch(sb.endereco, { method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify(corpo), keepalive: true })
-      .then((r) => r.json().then((j) => ({ ok: r.ok, j })))
-      .then(({ ok, j }) => {
-        nota.textContent = ok ? "Pedido registrado também no caixa do bar." : "Não entrou no caixa do bar: " + (j.error || "erro") + (j.faltando ? " (" + j.faltando.join(", ") + ")" : "") + ". O WhatsApp vale do mesmo jeito.";
+      .then((r) => r.json().then((j) => ({ ok: r.ok, st: r.status, j })))
+      .then(({ ok, st, j }) => {
+        if (ok) { nota.textContent = "Pedido registrado também no caixa do bar."; return; }
+        if (st === 409) { nota.hidden = true; return; } // caixa desligado no bar: vale só o WhatsApp
+        const motivo = String(j.error || "erro").replace(/\.$/, "") + (j.faltando ? " (" + j.faltando.join(", ") + ")" : "");
+        nota.textContent = "Não entrou no caixa do bar: " + motivo + ". O pedido vale pelo WhatsApp do mesmo jeito.";
       })
       .catch(() => { nota.textContent = "Não deu para falar com o caixa do bar agora. O WhatsApp vale do mesmo jeito."; });
   }
@@ -282,16 +290,16 @@
 
   // ---------- início ----------
   function iniciar(dados) {
-    $("nome-loja").textContent = LOJA.nome;
-    document.title = LOJA.nome + " · Pedido";
-    if (LOJA.aviso) { $("aviso").textContent = LOJA.aviso; $("aviso").hidden = false; }
-    if (LOJA.instagram) { $("insta").href = "https://instagram.com/" + LOJA.instagram; $("insta").textContent = "@" + LOJA.instagram; }
+    $("nome-loja").textContent = L.nome;
+    document.title = L.nome + " · Pedido";
+    if (L.aviso) { $("aviso").textContent = L.aviso; $("aviso").hidden = false; }
+    if (L.instagram) { $("insta").href = "https://instagram.com/" + L.instagram; $("insta").textContent = "@" + L.instagram; }
     else $("insta").hidden = true;
-    if (!LOJA.entrega) { $("tipo-entrega").closest("label").hidden = true; $("tipo-retirada").checked = true; }
-    if (!LOJA.retirada) $("tipo-retirada").closest("label").hidden = true;
-    if (!LOJA.entrega || !LOJA.retirada) $("tipo").hidden = true;
-    $("cli-pag").innerHTML = LOJA.pagamentos.map((p) => `<option>${esc(p)}</option>`).join("");
-    $("nota-num").textContent = String(LOJA.whatsapp || "").replace(/\D/g, "")
+    if (!L.entrega) { $("tipo-entrega").closest("label").hidden = true; $("tipo-retirada").checked = true; }
+    if (!L.retirada) $("tipo-retirada").closest("label").hidden = true;
+    if (!L.entrega || !L.retirada) $("tipo").hidden = true;
+    $("cli-pag").innerHTML = L.pagamentos.map((p) => `<option>${esc(p)}</option>`).join("");
+    $("nota-num").textContent = String(L.whatsapp || "").replace(/\D/g, "")
       ? "O WhatsApp abre com a mensagem pronta. É só tocar em enviar."
       : "Teste: o número do bar ainda não foi colocado, então o WhatsApp vai pedir para você escolher o contato.";
 
