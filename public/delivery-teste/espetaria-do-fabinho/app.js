@@ -1,0 +1,309 @@
+// Cardápio de delivery: monta a lista, guarda a sacola e manda o pedido pronto no WhatsApp.
+// Os produtos e o número do WhatsApp ficam em cardapio.js.
+{
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const real = (n) => "R$ " + Number(n).toFixed(2).replace(".", ",");
+  const slug = (s) => s.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "").replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+
+  // produtos com id
+  const cats = CARDAPIO.map((c) => ({
+    ...c,
+    id: slug(c.categoria),
+    itens: c.itens.filter((i) => i.disponivel !== false).map((i) => ({ ...i, id: slug(i.nome) })),
+  })).filter((c) => c.itens.length);
+  const porId = new Map(cats.flatMap((c) => c.itens.map((i) => [i.id, i])));
+
+  // opções de escolha (ex.: jantinha com espeto -> categoria Espetinhos)
+  const opcoesDe = (item) => {
+    const c = cats.find((x) => x.categoria === item.escolher);
+    return c ? c.itens : [];
+  };
+  const curto = (nome) => nome.replace(/^\s*espetinhos?\s+(de\s+)?/i, "").trim() || nome;
+  // preço segue o espetinho escolhido: preço do prato + diferença para o espetinho mais barato
+  const precoLinha = (item, escolha) => {
+    if (!escolha) return item.preco;
+    const ops = opcoesDe(item);
+    const esp = ops.find((o) => o.id === escolha);
+    const base = Math.min(...ops.map((o) => o.preco));
+    return item.preco + Math.max(0, (esp ? esp.preco : base) - base);
+  };
+
+  // sacola: chave = id do produto (+ "|" + escolha)
+  let sacola = {};
+  const LS = "fabinho-pedido-v1";
+  const campos = ["cli-nome", "cli-end", "cli-ref", "cli-pag", "cli-troco", "cli-obs"];
+
+  const linhas = () => Object.entries(sacola).filter(([, q]) => q > 0).map(([k, q]) => {
+    const [id, escolha] = k.split("|");
+    const item = porId.get(id);
+    if (!item) return null;
+    const esp = escolha ? porId.get(escolha) : null;
+    return { k, q, item, esp, preco: precoLinha(item, escolha) };
+  }).filter(Boolean);
+
+  const total = () => linhas().reduce((s, l) => s + l.preco * l.q, 0);
+  const qtdItem = (id) => Object.entries(sacola).reduce((s, [k, q]) => s + (k.split("|")[0] === id ? q : 0), 0);
+
+  function estado() {
+    const f = {};
+    for (const c of campos) f[c] = $(c).value;
+    f.tipo = $("tipo-retirada").checked ? "retirada" : "entrega";
+    return { sacola, f };
+  }
+  function salvar() {
+    try { localStorage.setItem(LS, JSON.stringify(estado())); } catch {}
+  }
+  function carregar(d) {
+    if (!d) return;
+    if (d.sacola && typeof d.sacola === "object") sacola = d.sacola;
+    if (d.f) {
+      for (const c of campos) if (typeof d.f[c] === "string") $(c).value = d.f[c];
+      if (d.f.tipo === "retirada" && LOJA.retirada) $("tipo-retirada").checked = true;
+    }
+  }
+
+  // ---------- tela ----------
+  function desenharLista() {
+    $("cats").innerHTML = cats.map((c) => `<a href="#${c.id}" data-cat="${c.id}">${esc(c.categoria)}</a>`).join("");
+    $("lista").innerHTML = cats.map((c) => `
+      <section id="${c.id}">
+        <h2>${esc(c.categoria)}</h2>
+        ${c.itens.map((i) => `
+          <div class="item">
+            <div class="info">
+              <h3>${esc(i.nome)}</h3>
+              ${i.desc ? `<p>${esc(i.desc)}</p>` : ""}
+              ${i.escolher ? `<p>Você escolhe o espetinho.</p>` : ""}
+              <div class="preco">${real(i.preco)}</div>
+            </div>
+            ${i.foto ? `<img src="${esc(i.foto)}" alt="" loading="lazy">` : ""}
+            <div class="qtd" data-id="${i.id}"></div>
+          </div>`).join("")}
+      </section>`).join("");
+  }
+
+  function desenharQtds() {
+    for (const el of document.querySelectorAll(".item .qtd")) {
+      const q = qtdItem(el.dataset.id);
+      el.innerHTML = q
+        ? `<button class="menos" data-menos="${el.dataset.id}" aria-label="Tirar um">−</button><span>${q}</span><button data-mais="${el.dataset.id}" aria-label="Pôr mais um">+</button>`
+        : `<button data-mais="${el.dataset.id}" aria-label="Adicionar">+</button>`;
+    }
+    const ls = linhas();
+    const n = ls.reduce((s, l) => s + l.q, 0);
+    $("abrir-sacola").hidden = n === 0;
+    $("sacola-qtd").textContent = n === 1 ? "1 item" : `${n} itens`;
+    $("sacola-total").textContent = real(total());
+  }
+
+  function desenharPedido() {
+    const ls = linhas();
+    $("linhas").innerHTML = ls.length ? ls.map((l) => `
+      <li>
+        <div class="nm">${esc(l.item.nome)}${l.esp ? `<small>Espetinho: ${esc(curto(l.esp.nome))}</small>` : ""}<small>${real(l.preco * l.q)}</small></div>
+        <div class="qtd"><button class="menos" data-lmenos="${esc(l.k)}" aria-label="Tirar um">−</button><span>${l.q}</span><button data-lmais="${esc(l.k)}" aria-label="Pôr mais um">+</button></div>
+      </li>`).join("") : `<li>Sua sacola está vazia.</li>`;
+    const entrega = $("tipo-entrega").checked;
+    const taxa = entrega && typeof LOJA.taxaEntrega === "number" ? LOJA.taxaEntrega : 0;
+    $("subtotal").textContent = real(total() + taxa);
+    $("nota-taxa").textContent = !entrega ? "Retirada no local, sem taxa."
+      : typeof LOJA.taxaEntrega === "number" ? `Já com a taxa de entrega de ${real(LOJA.taxaEntrega)}.`
+      : "A taxa de entrega é combinada pelo WhatsApp.";
+    $("bloco-end").hidden = !entrega;
+    $("bloco-troco").hidden = $("cli-pag").value !== "Dinheiro";
+    $("enviar").href = linkWhats();
+  }
+
+  function mensagem() {
+    const entrega = $("tipo-entrega").checked;
+    const ls = linhas();
+    const taxa = entrega && typeof LOJA.taxaEntrega === "number" ? LOJA.taxaEntrega : 0;
+    const t = [];
+    t.push(`*Pedido · ${LOJA.nome}*`, "");
+    for (const l of ls) {
+      t.push(`${l.q}x ${l.item.nome}${l.esp ? ` (${curto(l.esp.nome)})` : ""} · ${real(l.preco * l.q)}`);
+    }
+    t.push("");
+    if (taxa) t.push(`Taxa de entrega: ${real(taxa)}`);
+    t.push(`*Total: ${real(total() + taxa)}*`);
+    if (entrega && !taxa) t.push("(taxa de entrega a combinar)");
+    t.push("");
+    t.push(entrega ? "*Entrega*" : "*Vou retirar no local*");
+    t.push(`Nome: ${$("cli-nome").value.trim()}`);
+    if (entrega) {
+      t.push(`Endereço: ${$("cli-end").value.trim()}`);
+      if ($("cli-ref").value.trim()) t.push(`Referência: ${$("cli-ref").value.trim()}`);
+    }
+    let pag = `Pagamento: ${$("cli-pag").value}`;
+    if ($("cli-pag").value === "Dinheiro" && $("cli-troco").value.trim()) pag += ` (troco para R$ ${$("cli-troco").value.trim()})`;
+    t.push(pag);
+    if ($("cli-obs").value.trim()) t.push(`Obs.: ${$("cli-obs").value.trim()}`);
+    return t.join("\n");
+  }
+
+  function linkWhats() {
+    const num = String(LOJA.whatsapp || "").replace(/\D/g, "");
+    return `https://wa.me/${num}?text=${encodeURIComponent(mensagem())}`;
+  }
+
+  function problema() {
+    if (!linhas().length) return "Escolha pelo menos um item.";
+    if (!$("cli-nome").value.trim()) return "Escreva seu nome.";
+    if ($("tipo-entrega").checked && !$("cli-end").value.trim()) return "Escreva o endereço da entrega.";
+    return "";
+  }
+
+  // ---------- ações ----------
+  let paraEscolher = null;
+  function mais(id) {
+    const item = porId.get(id);
+    if (!item) return;
+    if (item.escolher) {
+      paraEscolher = item;
+      $("escolha-opcoes").innerHTML = opcoesDe(item).map((o) =>
+        `<button data-escolha="${o.id}">${esc(curto(o.nome))}${precoLinha(item, o.id) !== item.preco ? ` · ${real(precoLinha(item, o.id))}` : ""}</button>`).join("");
+      abrir("escolha");
+      return;
+    }
+    sacola[id] = (sacola[id] || 0) + 1;
+    mudou();
+  }
+  function menos(id) {
+    // tira primeiro a última linha desse produto
+    const k = Object.keys(sacola).filter((x) => x.split("|")[0] === id && sacola[x] > 0).pop();
+    if (k) mudaLinha(k, -1);
+  }
+  function mudaLinha(k, d) {
+    sacola[k] = Math.max(0, (sacola[k] || 0) + d);
+    if (!sacola[k]) delete sacola[k];
+    mudou();
+  }
+  // ref do pedido: muda quando o pedido muda; o sistema do bar não grava a mesma ref duas vezes
+  const novaRef = () => Math.random().toString(36).slice(2, 12).padEnd(10, "0");
+  let ref = novaRef();
+
+  function mudou() {
+    ref = novaRef();
+    desenharQtds();
+    if (!$("pedido").hidden) desenharPedido();
+    salvar();
+    window.claude?.hot?.snapshot?.(estado);
+  }
+
+  let ultimoFoco = null;
+  function abrir(id) {
+    ultimoFoco = document.activeElement;
+    $(id).hidden = false;
+    document.body.style.overflow = "hidden";
+    $(id).querySelector("button, a, input")?.focus();
+  }
+  function fechar(id) {
+    $(id).hidden = true;
+    if ($("pedido").hidden && $("escolha").hidden) document.body.style.overflow = "";
+    ultimoFoco?.focus?.();
+  }
+
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("button, a");
+    if (!b) {
+      if (e.target.classList.contains("fundo")) fechar(e.target.id);
+      return;
+    }
+    if (b.dataset.mais) mais(b.dataset.mais);
+    else if (b.dataset.menos) menos(b.dataset.menos);
+    else if (b.dataset.lmais) mudaLinha(b.dataset.lmais, 1);
+    else if (b.dataset.lmenos) mudaLinha(b.dataset.lmenos, -1);
+    else if (b.dataset.escolha && paraEscolher) {
+      const k = paraEscolher.id + "|" + b.dataset.escolha;
+      sacola[k] = (sacola[k] || 0) + 1;
+      paraEscolher = null;
+      fechar("escolha");
+      mudou();
+    } else if (b.hasAttribute("data-fechar")) fechar(b.closest(".fundo").id);
+    else if (b.id === "abrir-sacola") { desenharPedido(); abrir("pedido"); }
+    else if (b.id === "enviar") {
+      const p = problema();
+      $("erro").hidden = !p;
+      $("erro").textContent = p;
+      if (p) { e.preventDefault(); return; }
+      b.href = linkWhats();
+      mandarProSistema();
+    }
+  });
+
+  // manda também para o sistema do bar (se a chave estiver ligada). O WhatsApp sai de qualquer jeito.
+  function mandarProSistema() {
+    const sb = LOJA.sistemaDoBar;
+    if (!sb || !sb.ligado || !sb.endereco) return;
+    const entrega = $("tipo-entrega").checked;
+    const v = (id) => $(id).value.trim() || undefined;
+    const corpo = {
+      slug: sb.slug,
+      ref,
+      itens: linhas().map((l) => ({ nome: l.item.nome, qtd: l.q, ...(l.esp ? { espeto: l.esp.nome } : {}) })),
+      cliente: {
+        nome: $("cli-nome").value.trim(),
+        tipo: entrega ? "entrega" : "retirada",
+        ...(entrega ? { endereco: v("cli-end"), referencia: v("cli-ref") } : {}),
+        pagamento: $("cli-pag").value,
+        ...($("cli-pag").value === "Dinheiro" ? { troco: v("cli-troco") } : {}),
+        obs: v("cli-obs"),
+      },
+    };
+    const nota = $("nota-sistema");
+    nota.hidden = false;
+    nota.textContent = "Registrando o pedido no caixa do bar…";
+    fetch(sb.endereco, { method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify(corpo), keepalive: true })
+      .then((r) => r.json().then((j) => ({ ok: r.ok, j })))
+      .then(({ ok, j }) => {
+        nota.textContent = ok ? "Pedido registrado também no caixa do bar." : "Não entrou no caixa do bar: " + (j.error || "erro") + (j.faltando ? " (" + j.faltando.join(", ") + ")" : "") + ". O WhatsApp vale do mesmo jeito.";
+      })
+      .catch(() => { nota.textContent = "Não deu para falar com o caixa do bar agora. O WhatsApp vale do mesmo jeito."; });
+  }
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (!$("escolha").hidden) fechar("escolha");
+    else if (!$("pedido").hidden) fechar("pedido");
+  });
+
+  $("form").addEventListener("input", () => { ref = novaRef(); $("erro").hidden = true; desenharPedido(); salvar(); window.claude?.hot?.snapshot?.(estado); });
+  $("form").addEventListener("change", () => { desenharPedido(); salvar(); });
+  $("form").addEventListener("submit", (e) => e.preventDefault());
+
+  // categoria ativa no topo
+  const navObs = new IntersectionObserver((ents) => {
+    for (const en of ents) if (en.isIntersecting) {
+      for (const a of document.querySelectorAll(".cats a")) a.classList.toggle("ativo", a.dataset.cat === en.target.id);
+      document.querySelector(`.cats a[data-cat="${en.target.id}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  }, { rootMargin: "-70px 0px -70% 0px" });
+
+  // ---------- início ----------
+  function iniciar(dados) {
+    $("nome-loja").textContent = LOJA.nome;
+    document.title = LOJA.nome + " · Pedido";
+    if (LOJA.aviso) { $("aviso").textContent = LOJA.aviso; $("aviso").hidden = false; }
+    if (LOJA.instagram) { $("insta").href = "https://instagram.com/" + LOJA.instagram; $("insta").textContent = "@" + LOJA.instagram; }
+    else $("insta").hidden = true;
+    if (!LOJA.entrega) { $("tipo-entrega").closest("label").hidden = true; $("tipo-retirada").checked = true; }
+    if (!LOJA.retirada) $("tipo-retirada").closest("label").hidden = true;
+    if (!LOJA.entrega || !LOJA.retirada) $("tipo").hidden = true;
+    $("cli-pag").innerHTML = LOJA.pagamentos.map((p) => `<option>${esc(p)}</option>`).join("");
+    $("nota-num").textContent = String(LOJA.whatsapp || "").replace(/\D/g, "")
+      ? "O WhatsApp abre com a mensagem pronta. É só tocar em enviar."
+      : "Teste: o número do bar ainda não foi colocado, então o WhatsApp vai pedir para você escolher o contato.";
+
+    desenharLista();
+    let salvo = dados && dados.sacola ? dados : null;
+    if (!salvo) { try { salvo = JSON.parse(localStorage.getItem(LS) || "null"); } catch {} }
+    carregar(salvo);
+    desenharQtds();
+    for (const s of document.querySelectorAll("main section")) navObs.observe(s);
+  }
+
+  const h = window.claude?.hot;
+  if (h?.ready) h.ready((d) => iniciar(d));
+  else iniciar(null);
+}

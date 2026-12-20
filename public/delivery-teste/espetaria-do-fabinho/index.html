@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Espetaria e Assados do Fabinho · Pedido</title>
+<meta name="claude:search" content="Cardápio de delivery de uma espetaria: o cliente escolhe espetinhos, jantinhas, porções e bebidas, vê o total e manda o pedido pronto pelo WhatsApp. Página de celular em vermelho e amarelo, com lista por categoria e uma sacola no rodapé. Parecido com um cardápio de pedido direto, sem aplicativo de entrega.">
+<meta name="theme-color" content="#B3262B">
+<link rel="icon" href="logo.webp">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header class="topo">
+  <img src="logo.webp" alt="" class="logo" width="88" height="88">
+  <div>
+    <h1 id="nome-loja">Espetaria e Assados do Fabinho</h1>
+    <p class="sub">Faça seu pedido aqui e ele chega pronto no nosso WhatsApp.</p>
+    <p class="aviso" id="aviso" hidden></p>
+  </div>
+</header>
+
+<nav class="cats scroll" id="cats" aria-label="Categorias"></nav>
+
+<main id="lista"></main>
+
+<footer class="rodape">
+  <a id="insta" href="https://instagram.com/assadosdofabinho">@assadosdofabinho</a>
+</footer>
+
+<button class="sacola" id="abrir-sacola" hidden>
+  <span id="sacola-qtd">0 itens</span>
+  <strong>Ver pedido</strong>
+  <span id="sacola-total">R$ 0,00</span>
+</button>
+
+<!-- escolher o espetinho da jantinha -->
+<div class="fundo" id="escolha" hidden>
+  <div class="folha" role="dialog" aria-modal="true" aria-labelledby="escolha-titulo">
+    <h2 id="escolha-titulo">Qual espetinho?</h2>
+    <div id="escolha-opcoes" class="opcoes"></div>
+    <button class="btn-sec" data-fechar>Cancelar</button>
+  </div>
+</div>
+
+<!-- sacola / finalizar -->
+<div class="fundo" id="pedido" hidden>
+  <div class="folha" role="dialog" aria-modal="true" aria-labelledby="pedido-titulo">
+    <div class="folha-topo">
+      <h2 id="pedido-titulo">Seu pedido</h2>
+      <button class="x" data-fechar aria-label="Fechar">×</button>
+    </div>
+    <ul id="linhas" class="linhas"></ul>
+    <p class="totais"><span>Total dos itens</span><strong id="subtotal">R$ 0,00</strong></p>
+    <p class="nota" id="nota-taxa"></p>
+
+    <form id="form" novalidate>
+      <fieldset class="tipo" id="tipo">
+        <legend>Como você quer receber?</legend>
+        <label><input type="radio" name="tipo" id="tipo-entrega" value="entrega" checked> Entrega</label>
+        <label><input type="radio" name="tipo" id="tipo-retirada" value="retirada"> Retirar no local</label>
+      </fieldset>
+      <label>Seu nome<input id="cli-nome" autocomplete="name" required></label>
+      <div id="bloco-end">
+        <label>Endereço (rua, número e bairro)<input id="cli-end" autocomplete="street-address"></label>
+        <label>Ponto de referência (opcional)<input id="cli-ref"></label>
+      </div>
+      <label>Pagamento<select id="cli-pag"></select></label>
+      <label id="bloco-troco" hidden>Troco para quanto? (opcional)<input id="cli-troco" inputmode="decimal" placeholder="Ex.: 100"></label>
+      <label>Observação (opcional)<textarea id="cli-obs" rows="2" placeholder="Ex.: carne bem passada, sem cebola"></textarea></label>
+      <p class="erro" id="erro" hidden></p>
+      <a class="enviar" id="enviar" href="#" target="_blank" rel="noopener">Enviar pedido no WhatsApp</a>
+      <p class="nota" id="nota-num"></p>
+      <p class="nota" id="nota-sistema" hidden></p>
+    </form>
+  </div>
+</div>
+
+<script src="cardapio.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

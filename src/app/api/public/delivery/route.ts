@@ -1,0 +1,128 @@
+// Pedido do site de delivery do estabelecimento (sem login, outro domínio).
+// Entra na mesa "Delivery" do salão: aparece na comanda, sai na impressora da cozinha
+// e é recebido no caixa como qualquer mesa. Sem a mesa "Delivery" ativa, nada é gravado.
+// Proteções: validação estrita, rate limit por IP e por estabelecimento, preço sempre do
+// banco, pedido repetido (mesma ref) não entra duas vezes, resposta mínima.
+import { after } from "next/server";
+import { HttpError, json, readJson } from "@/lib/http";
+import { ZodError } from "zod";
+import { adminClient } from "@/lib/supabase/admin";
+import { clientIp, hashIp, requireRateLimit } from "@/lib/security";
+import { tenantPublico } from "@/lib/public-data";
+import { adminTenantPlano } from "@/lib/tenant-server";
+import { tenantHas } from "@/lib/plans";
+import { enviarPush } from "@/lib/push";
+import { acharMesaDelivery, clienteNaConta, deliveryPedido, montarItens, observacaoDelivery, totalItens } from "@/lib/delivery";
+
+// O site do delivery fica em outro domínio e não usa cookie: libera a leitura da resposta.
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Headers": "content-type",
+  "Access-Control-Max-Age": "86400",
+};
+
+function resp(data: unknown, status = 200) {
+  const r = json(data, status);
+  for (const [k, v] of Object.entries(CORS)) r.headers.set(k, v);
+  return r;
+}
+
+export function OPTIONS() {
+  return new Response(null, { status: 204, headers: CORS });
+}
+
+export async function POST(req: Request) {
+  try {
+    return await criar(req);
+  } catch (e) {
+    if (e instanceof HttpError) return resp({ error: e.message }, e.status);
+    if (e instanceof ZodError) return resp({ error: "Dados inválidos." }, 400);
+    console.error("[delivery]", e instanceof Error ? e.message : e);
+    return resp({ error: "Erro interno. Tente novamente." }, 500);
+  }
+}
+
+async function criar(req: Request) {
+  const body = deliveryPedido.parse(await readJson(req, 16 * 1024));
+  const ipHash = hashIp(await clientIp());
+  const [, , tenant] = await Promise.all([
+    requireRateLimit(`delivery:ip:${ipHash}`, 8, 600),
+    requireRateLimit(`delivery:loja:${body.slug}`, 120, 3600),
+    tenantPublico(body.slug),
+  ]);
+  if (!tenant || !tenant.ativo) throw new HttpError(404, "Estabelecimento indisponível.");
+  const plano = await adminTenantPlano(tenant.id);
+  if (!plano || !tenantHas(plano, "pedidos")) throw new HttpError(403, "O delivery não está ligado no sistema.");
+
+  const db = adminClient();
+  const { data: mesas } = await db.from("tables").select("id,nome").eq("tenant_id", tenant.id).eq("ativa", true);
+  const mesa = acharMesaDelivery((mesas ?? []) as { id: string; nome: string }[]);
+  if (!mesa) throw new HttpError(409, "O delivery não está ligado no sistema.");
+
+  if (body.cliente.tipo === "entrega" && !body.cliente.endereco) throw new HttpError(400, "Falta o endereço.");
+
+  const [{ data: prods }, { data: cats }] = await Promise.all([
+    db.from("products").select("id,nome,preco,categoria_id,disponivel").eq("tenant_id", tenant.id),
+    db.from("categories").select("id,nome").eq("tenant_id", tenant.id),
+  ]);
+  const { ok: itens, faltando } = montarItens(body.itens, (prods ?? []) as never, (cats ?? []) as never);
+  if (faltando.length) return resp({ error: "Alguns itens não existem no sistema.", faltando: faltando.slice(0, 10) }, 400);
+
+  const observacao = observacaoDelivery(body.ref, body.cliente);
+
+  // pedido repetido (toque duplo, cliente voltou e reenviou): não entra de novo
+  const { data: igual } = await db
+    .from("orders")
+    .select("id,total")
+    .eq("tenant_id", tenant.id)
+    .eq("table_id", mesa.id)
+    .like("observacao", `DELIVERY #${body.ref} %`)
+    .gte("criado_em", new Date(Date.now() - 6 * 3600_000).toISOString())
+    .limit(1)
+    .maybeSingle();
+  if (igual) return resp({ ok: true, repetido: true, total: Number(igual.total) });
+
+  // mesa Delivery fica "ocupada" (abre a conta se não houver)
+  const { data: aberta } = await db
+    .from("sessions")
+    .select("id")
+    .eq("table_id", mesa.id)
+    .is("encerrada_em", null)
+    .order("iniciada_em", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  let sessao = aberta?.id as string | undefined;
+  if (sessao) {
+    await db.from("sessions").update({ ultima_atividade: new Date().toISOString() }).eq("id", sessao);
+  } else {
+    const { data: nova, error } = await db.from("sessions").insert({ tenant_id: tenant.id, table_id: mesa.id }).select("id").single();
+    if (error || !nova) throw new HttpError(500, "Erro interno. Tente novamente.");
+    sessao = nova.id as string;
+  }
+
+  const total = totalItens(itens);
+  const { data: pedido, error: ePed } = await db
+    .from("orders")
+    .insert({ tenant_id: tenant.id, table_id: mesa.id, session_id: sessao, observacao, total })
+    .select("id")
+    .single();
+  if (ePed || !pedido) throw new HttpError(500, "Erro interno. Tente novamente.");
+
+  const cliente = clienteNaConta(body.cliente.nome);
+  const { error: eItens } = await db.from("order_items").insert(
+    itens.map((i) => ({ tenant_id: tenant.id, order_id: pedido.id, product_id: i.product_id, nome: i.nome, preco: i.preco, quantidade: i.quantidade, observacao: i.observacao, cliente })),
+  );
+  if (eItens) {
+    await db.from("orders").delete().eq("id", pedido.id).eq("tenant_id", tenant.id);
+    throw new HttpError(500, "Erro interno. Tente novamente.");
+  }
+
+  after(async () => {
+    if (tenantHas(plano, "push")) {
+      await enviarPush(tenant.id, { title: `Novo delivery: ${cliente}`, body: "Toque para abrir o painel", url: "/app/garcom", tag: `delivery-${pedido.id}` }, ["dono", "gerente", "garcom"]);
+    }
+  });
+
+  return resp({ ok: true, total });
+}

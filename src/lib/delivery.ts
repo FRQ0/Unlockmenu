@@ -1,0 +1,87 @@
+// Delivery de fora (site de pedido direto do estabelecimento): monta o pedido que entra
+// na mesa "Delivery" do salão. Regras:
+//  * o delivery só entra no sistema se o estabelecimento tiver uma mesa ativa chamada "Delivery"
+//    (é a chave de liga/desliga do lado do bar; sem ela, nada é gravado);
+//  * o site manda só o NOME do produto e a quantidade; preço e disponibilidade vêm sempre do banco;
+//  * jantinha "com espeto" segue a mesma regra da comanda do garçom (lib/espeto).
+import { z } from "zod";
+import { nomeComEspeto, nomeCurtoEspeto, normalizar, obsEspeto, opcoesEspeto, pedeEspeto, precoComEspeto } from "./espeto";
+
+const txt = (max: number) => z.string().trim().max(max);
+
+export const deliveryPedido = z
+  .object({
+    slug: z.string().regex(/^[a-z0-9-]{3,40}$/),
+    ref: z.string().regex(/^[a-z0-9]{6,16}$/),
+    itens: z
+      .array(z.object({ nome: txt(80).min(1), qtd: z.number().int().min(1).max(50), espeto: txt(80).min(1).optional() }).strict())
+      .min(1)
+      .max(40),
+    cliente: z
+      .object({
+        nome: txt(60).min(1),
+        tipo: z.enum(["entrega", "retirada"]),
+        endereco: txt(160).optional(),
+        referencia: txt(100).optional(),
+        pagamento: txt(30).min(1),
+        troco: txt(20).optional(),
+        obs: txt(200).optional(),
+      })
+      .strict(),
+  })
+  .strict();
+export type DeliveryPedido = z.infer<typeof deliveryPedido>;
+
+type Prod = { id: string; nome: string; preco: number; categoria_id: string | null; disponivel?: boolean };
+type Cat = { id: string; nome: string };
+export type ItemPronto = { product_id: string; nome: string; preco: number; quantidade: number; observacao: string | null };
+
+/** A mesa que recebe o delivery: ativa e chamada "Delivery". */
+export function acharMesaDelivery<T extends { nome: string }>(mesas: T[]): T | null {
+  return mesas.find((m) => normalizar(m.nome) === "delivery") ?? null;
+}
+
+/** Casa os itens do site com os produtos do banco. Devolve os itens prontos ou o que não deu certo. */
+export function montarItens(itens: DeliveryPedido["itens"], produtos: Prod[], categorias: Cat[]): { ok: ItemPronto[]; faltando: string[] } {
+  const disponiveis = produtos.filter((p) => p.disponivel !== false);
+  const porNome = new Map(disponiveis.map((p) => [normalizar(p.nome), p]));
+  const opcoes = opcoesEspeto(disponiveis, categorias);
+  const ok: ItemPronto[] = [];
+  const faltando: string[] = [];
+  for (const i of itens) {
+    const p = porNome.get(normalizar(i.nome));
+    if (!p) { faltando.push(i.nome); continue; }
+    if (pedeEspeto(p.nome)) {
+      const alvo = normalizar(i.espeto ?? "");
+      const esp = opcoes.find((o) => normalizar(o.nome) === alvo || normalizar(nomeCurtoEspeto(o.nome)) === alvo);
+      if (!esp) { faltando.push(`${i.nome} (${i.espeto ?? "sem espetinho"})`); continue; }
+      ok.push({ product_id: p.id, nome: nomeComEspeto(p.nome, esp.nome), preco: precoComEspeto(Number(p.preco), esp, opcoes), quantidade: i.qtd, observacao: obsEspeto(esp.nome) });
+    } else {
+      ok.push({ product_id: p.id, nome: p.nome, preco: Number(p.preco), quantidade: i.qtd, observacao: null });
+    }
+  }
+  return { ok, faltando };
+}
+
+/** Observação do pedido (aparece na comanda e na impressão). Máximo 200 caracteres. */
+export function observacaoDelivery(ref: string, c: DeliveryPedido["cliente"]): string {
+  const partes = [
+    `DELIVERY #${ref}`,
+    c.tipo === "entrega" ? "Entrega" : "Retira no local",
+    c.nome,
+    c.tipo === "entrega" && c.endereco ? c.endereco : "",
+    c.tipo === "entrega" && c.referencia ? `Ref: ${c.referencia}` : "",
+    c.pagamento + (c.troco ? ` (troco p/ ${c.troco})` : ""),
+    c.obs ? `Obs: ${c.obs}` : "",
+  ].filter(Boolean);
+  const t = partes.join(" · ").replace(/\s+/g, " ");
+  return t.length > 200 ? t.slice(0, 199) + "…" : t;
+}
+
+/** Nome da pessoa na conta da mesa Delivery (permite receber por pessoa). Máximo 30. */
+export function clienteNaConta(nome: string): string {
+  const n = nome.trim().replace(/\s+/g, " ");
+  return (n.length > 30 ? n.slice(0, 30) : n) || "Delivery";
+}
+
+export const totalItens = (itens: ItemPronto[]) => Math.round(itens.reduce((s, i) => s + i.preco * i.quantidade, 0) * 100) / 100;
