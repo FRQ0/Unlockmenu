@@ -12,6 +12,13 @@ import { normalizar, pedeEspeto } from "@/lib/espeto";
 
 type P = { params: Promise<{ slug: string }> };
 
+// Ajustes do delivery por estabelecimento (o que o painel ainda não tem campo para guardar).
+// taxa: taxa de entrega em reais. domingo: produto que ganha destaque grande no topo aos domingos.
+const AJUSTES: Record<string, { taxa?: number; domingo?: string }> = {
+  "espetaria-do-fabinho": { taxa: 5, domingo: "Frango assado" },
+};
+const ehDomingo = () => new Date().toLocaleDateString("en-US", { timeZone: "America/Sao_Paulo", weekday: "short" }) === "Sun";
+
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const logoDe = (t: { nome: string; logo_url: string | null }) => (/fabinho/i.test(t.nome) ? "/brand/fabinho-logo.webp" : t.logo_url);
 const cor = (c: string | null | undefined) => (c && /^#[0-9a-fA-F]{6}$/.test(c) ? c : null);
@@ -38,6 +45,7 @@ export default async function DeliveryPage({ params }: P) {
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   const { categorias, produtos } = await cardapioPublico(tenant);
 
+  const ajustes = AJUSTES[tenant.slug] ?? {};
   const catEspeto = categorias.find((c) => normalizar(c.nome) === "espetinhos")?.nome;
   const cardapio = categorias
     .map((c) => ({
@@ -60,7 +68,8 @@ export default async function DeliveryPage({ params }: P) {
     instagram: tenant.instagram ?? "",
     entrega: true,
     retirada: true,
-    taxaEntrega: null,
+    taxaEntrega: ajustes.taxa ?? null,
+    destaque: ajustes.domingo && ehDomingo() ? { nome: ajustes.domingo, selo: "Hoje é domingo" } : null,
     aviso: tenant.horarios ?? "",
     pagamentos: ["Pix", "Dinheiro", "Cartão na entrega"],
     sistemaDoBar: { ligado: true, endereco: "/api/public/delivery", slug: tenant.slug },

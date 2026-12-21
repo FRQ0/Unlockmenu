@@ -69,9 +69,29 @@
   }
 
   // ---------- tela ----------
+  // destaque grande no topo (ex.: frango assado no domingo)
+  function blocoDestaque() {
+    const d = L.destaque;
+    const i = d && porId.get(slug(d.nome));
+    if (!i) return "";
+    return `
+      <section class="destaque" aria-label="Destaque de hoje">
+        ${i.foto ? `<img src="${esc(i.foto)}" alt="">` : ""}
+        <div class="item">
+          <div class="info">
+            <p class="selo">${esc(d.selo || "Destaque de hoje")}</p>
+            <h3>${esc(i.nome)}</h3>
+            ${i.desc ? `<p>${esc(i.desc)}</p>` : ""}
+            <div class="preco">${real(i.preco)}</div>
+          </div>
+          <div class="qtd" data-id="${i.id}"></div>
+        </div>
+      </section>`;
+  }
+
   function desenharLista() {
     $("cats").innerHTML = cats.map((c) => `<a href="#${c.id}" data-cat="${c.id}">${esc(c.categoria)}</a>`).join("");
-    $("lista").innerHTML = cats.map((c) => `
+    $("lista").innerHTML = blocoDestaque() + cats.map((c) => `
       <section id="${c.id}">
         <h2>${esc(c.categoria)}</h2>
         ${c.itens.map((i) => `

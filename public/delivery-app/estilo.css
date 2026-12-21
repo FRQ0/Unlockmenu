@@ -79,3 +79,11 @@ input,select,textarea{font-size:16px;font-weight:400;padding:12px;border-radius:
 .erro{color:#C62828;font-weight:700;margin:0}
 .enviar{display:block;text-align:center;text-decoration:none;background:#1E9E4A;color:#fff;font-weight:800;font-size:17px;padding:16px;border-radius:14px}
 @media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+
+.destaque{margin:20px 0 4px;background:var(--amar);border-radius:20px;padding:10px;color:#2a1d00}
+.destaque img{width:100%;max-height:260px;object-fit:cover;border-radius:14px;display:block;margin-bottom:10px}
+.destaque .item{background:#fff;color:#1E1512;border:0;margin:0;padding:16px}
+.destaque .item p{color:#6B5D57}
+.destaque .selo{margin:0 0 4px;color:var(--verm);font-weight:800;font-size:14px}
+.destaque h3{font-size:clamp(24px,7vw,34px);line-height:1.05;font-weight:800}
+.destaque .preco{font-size:22px;color:var(--verm)}
