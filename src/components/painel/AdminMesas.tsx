@@ -17,6 +17,7 @@ function QR({ url }: { url: string }) {
 
 export function AdminMesas({ iniciais, max, setores }: { iniciais: Mesa[]; max: number | null; setores: boolean }) {
   const [mesas, setMesas] = useState(iniciais);
+  useEffect(() => setMesas(iniciais), [iniciais]); // dados novos do servidor
   const [qtd, setQtd] = useState(1);
   const [area, setArea] = useState("");
   const [erro, setErro] = useState<string | null>(null);

@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { cardapioPublico, tenantPublico } from "@/lib/public-data";
 import { Indisponivel, TenantTema } from "@/components/cliente/TenantTema";
 import { Cardapio } from "@/components/cliente/Cardapio";
+import { AtualizarDados } from "@/components/ui/AtualizarDados";
 
 type P = { params: Promise<{ slug: string }> };
 
@@ -27,6 +28,7 @@ export default async function CardapioPage({ params }: P) {
   return (
     <TenantTema tenant={tenant}>
       <Cardapio tenant={{ nome: tenant.nome, slug: tenant.slug, logo_url: tenant.logo_url }} mesa={null} categorias={categorias} produtos={produtos} />
+      <AtualizarDados intervaloMs={120_000} />
     </TenantTema>
   );
 }

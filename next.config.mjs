@@ -1,3 +1,13 @@
+import { writeFileSync } from "node:fs";
+
+// Versão desta publicação: a página compara com /versao.json e se recarrega sozinha quando muda.
+const VERSAO = process.env.VERCEL_DEPLOYMENT_ID || process.env.VERCEL_GIT_COMMIT_SHA || "dev";
+try {
+  writeFileSync(new URL("./public/versao.json", import.meta.url), JSON.stringify({ v: VERSAO }) + "\n");
+} catch {
+  /* em execução o disco é só leitura: o arquivo já veio da publicação */
+}
+
 /** @type {import('next').NextConfig} */
 const supabaseHost = (() => {
   try {
@@ -8,6 +18,7 @@ const supabaseHost = (() => {
 })();
 
 const nextConfig = {
+  env: { NEXT_PUBLIC_VERSAO: VERSAO },
   poweredByHeader: false, // não anuncia a tecnologia do servidor
   productionBrowserSourceMaps: false, // não publica o código-fonte original
   reactStrictMode: true,
@@ -30,6 +41,7 @@ const nextConfig = {
       },
       { source: "/desinstalar-cozinha.bat", headers: [{ key: "Content-Type", value: "application/octet-stream" }, { key: "Content-Disposition", value: "attachment; filename=\"desinstalar-cozinha.bat\"" }] },
       { source: "/instalar-cozinha.bat", headers: [{ key: "Content-Type", value: "application/octet-stream" }, { key: "Content-Disposition", value: "attachment; filename=\"instalar-cozinha.bat\"" }] },
+      { source: "/versao.json", headers: [{ key: "Cache-Control", value: "no-store, max-age=0" }] },
       { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }, { key: "Service-Worker-Allowed", value: "/" }] },
     ];
   },

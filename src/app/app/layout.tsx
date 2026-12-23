@@ -3,6 +3,7 @@ import { staffPage } from "@/lib/staff";
 import { tenantAtivo, tenantHas } from "@/lib/plans";
 import { PainelNav } from "@/components/painel/PainelNav";
 import { RegistrarSW } from "@/components/painel/RegistrarSW";
+import { AtualizarDados } from "@/components/ui/AtualizarDados";
 import { ImpressoraAutomatica } from "@/components/painel/ImpressoraAutomatica";
 
 export const metadata: Metadata = {
@@ -22,6 +23,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <div className="min-h-dvh lg:flex">
       <RegistrarSW />
+      {/* dados novos aparecem sozinhos (pedidos na hora; cardápio, equipe e ajustes em até 1 min) */}
+      {ativo && <AtualizarDados tenantId={tenant.id} tempoReal />}
       {/* imprime pedidos/fichas/contas em qualquer tela, se este aparelho estiver com a impressão ligada */}
       {ativo && tenantHas(tenant, "pedidos") && ["dono", "gerente", "garcom", "cozinha"].includes(membership.papel) && <ImpressoraAutomatica nomeEstabelecimento={tenant.nome} />}
       <PainelNav

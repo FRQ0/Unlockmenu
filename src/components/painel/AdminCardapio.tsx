@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { DndContext, PointerSensor, TouchSensor, KeyboardSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -33,6 +33,9 @@ function Arrastavel({ id, children }: { id: string; children: (alca: React.React
 export function AdminCardapio({ categoriasIniciais, produtosIniciais, recursos, linkCardapio }: Props) {
   const [categorias, setCategorias] = useState(categoriasIniciais);
   const [produtos, setProdutos] = useState(produtosIniciais);
+  // dados novos do servidor (mudança feita em outro aparelho) substituem os da tela
+  useEffect(() => setCategorias(categoriasIniciais), [categoriasIniciais]);
+  useEffect(() => setProdutos(produtosIniciais), [produtosIniciais]);
   const [catAtiva, setCatAtiva] = useState<string>(TODOS);
   const [editando, setEditando] = useState<Produto | "novo" | null>(null);
   const [erro, setErro] = useState<string | null>(null);

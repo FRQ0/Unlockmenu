@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import { AtualizarSozinho } from "@/components/ui/AtualizarSozinho";
 
 // Sem marca no layout raiz: o cliente final só vê o estabelecimento (white-label).
 export const metadata: Metadata = {
@@ -18,7 +19,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="pt-BR">
-      <body className="min-h-dvh">{children}</body>
+      <body className="min-h-dvh">
+        {children}
+        <AtualizarSozinho />
+      </body>
     </html>
   );
 }

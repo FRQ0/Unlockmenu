@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, KeyRound, Loader2, Pencil, Plus, X } from "lucide-react";
 import type { Membership } from "@/lib/types";
 import { api } from "./api";
@@ -15,6 +15,7 @@ type Props = { iniciais: Membership[]; eu: string; slug: string; setores: boolea
 
 export function AdminEquipe({ iniciais, eu, setores, areas, temCozinha }: Props) {
   const [lista, setLista] = useState(iniciais);
+  useEffect(() => setLista(iniciais), [iniciais]); // dados novos do servidor
   const [novo, setNovo] = useState(false);
   const [editando, setEditando] = useState<Membership | null>(null);
   const [soPin, setSoPin] = useState<Membership | null>(null);

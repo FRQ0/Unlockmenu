@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { cardapioPublico, mesaPublica, tenantPublico } from "@/lib/public-data";
 import { Indisponivel, TenantTema } from "@/components/cliente/TenantTema";
 import { Cardapio } from "@/components/cliente/Cardapio";
+import { AtualizarDados } from "@/components/ui/AtualizarDados";
 
 type P = { params: Promise<{ slug: string; token: string }> };
 
@@ -27,6 +28,7 @@ export default async function CardapioMesaPage({ params }: P) {
         categorias={categorias}
         produtos={produtos}
       />
+      <AtualizarDados intervaloMs={120_000} />
     </TenantTema>
   );
 }
