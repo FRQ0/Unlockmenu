@@ -9,15 +9,13 @@ import { notFound } from "next/navigation";
 import { cardapioPublico, tenantPublico } from "@/lib/public-data";
 import { Indisponivel } from "@/components/cliente/TenantTema";
 import { normalizar, pedeEspeto } from "@/lib/espeto";
+import { acharMesaDelivery, ajustesDelivery, ehDomingo } from "@/lib/delivery";
+import { adminClient } from "@/lib/supabase/admin";
+import { tenantHas, type TenantPlano } from "@/lib/plans";
 
 type P = { params: Promise<{ slug: string }> };
 
-// Ajustes do delivery por estabelecimento (o que o painel ainda não tem campo para guardar).
-// taxa: taxa de entrega em reais. domingo: produto que ganha destaque grande no topo aos domingos.
-const AJUSTES: Record<string, { taxa?: number; domingo?: string }> = {
-  "espetaria-do-fabinho": { taxa: 5, domingo: "Frango assado" },
-};
-const ehDomingo = () => new Date().toLocaleDateString("en-US", { timeZone: "America/Sao_Paulo", weekday: "short" }) === "Sun";
+
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const logoDe = (t: { nome: string; logo_url: string | null }) => (/fabinho/i.test(t.nome) ? "/brand/fabinho-logo.webp" : t.logo_url);
@@ -45,7 +43,16 @@ export default async function DeliveryPage({ params }: P) {
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   const { categorias, produtos } = await cardapioPublico(tenant);
 
-  const ajustes = AJUSTES[tenant.slug] ?? {};
+  const ajustes = ajustesDelivery(tenant.slug);
+  // caixa ligado = existe a mesa "Delivery"; pagar online = InfiniteTag cadastrada e plano com pagamentos
+  const db = adminClient();
+  const [{ data: mesas }, { data: cfg }] = await Promise.all([
+    db.from("tables").select("id,nome").eq("tenant_id", tenant.id).eq("ativa", true),
+    db.from("tenants").select("plano,status,trial_ends_at,infinitepay_handle").eq("id", tenant.id).maybeSingle(),
+  ]);
+  const plano = cfg as (TenantPlano & { infinitepay_handle: string | null }) | null;
+  const caixaLigado = !!plano && tenantHas(plano, "pedidos") && !!acharMesaDelivery((mesas ?? []) as { nome: string }[]);
+  const pagarOnline = caixaLigado && !!plano && tenantHas(plano, "pagamentos") && !!plano.infinitepay_handle;
   const catEspeto = categorias.find((c) => normalizar(c.nome) === "espetinhos")?.nome;
   const cardapio = categorias
     .map((c) => ({
@@ -73,6 +80,8 @@ export default async function DeliveryPage({ params }: P) {
     aviso: tenant.horarios ?? "",
     pagamentos: ["Pix", "Dinheiro", "Cartão na entrega"],
     sistemaDoBar: { ligado: true, endereco: "/api/public/delivery", slug: tenant.slug },
+    caixaLigado,
+    pagarOnline,
   };
   const dados = JSON.stringify({ loja, cardapio }).replace(/</g, "\\u003c");
   const logo = logoDe(tenant);

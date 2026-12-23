@@ -7,8 +7,9 @@ import { LogoTenant, TenantTema } from "@/components/cliente/TenantTema";
 
 export const metadata: Metadata = { title: "Pagamento recebido", robots: { index: false } };
 
-export default async function Pago({ params }: { params: Promise<{ slug: string }> }) {
+export default async function Pago({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ delivery?: string }> }) {
   const t = await tenantPublico((await params).slug);
+  const delivery = (await searchParams).delivery === "1";
   if (!t) notFound();
   return (
     <TenantTema tenant={t}>
@@ -16,7 +17,7 @@ export default async function Pago({ params }: { params: Promise<{ slug: string 
         <LogoTenant tenant={t} size={72} />
         <CheckCircle2 className="mt-6 h-14 w-14 text-estado-verde" />
         <h1 className="mt-3 text-2xl font-extrabold">Pagamento recebido!</h1>
-        <p className="mt-2 text-grafite">Obrigado pela visita ao {t.nome}.</p>
+        <p className="mt-2 text-grafite">{delivery ? `Seu pedido já está com a equipe do ${t.nome}.` : `Obrigado pela visita ao ${t.nome}.`}</p>
       </main>
     </TenantTema>
   );

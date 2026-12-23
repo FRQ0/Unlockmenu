@@ -87,3 +87,7 @@ input,select,textarea{font-size:16px;font-weight:400;padding:12px;border-radius:
 .destaque .selo{margin:0 0 4px;color:var(--verm);font-weight:800;font-size:14px}
 .destaque h3{font-size:clamp(24px,7vw,34px);line-height:1.05;font-weight:800}
 .destaque .preco{font-size:22px;color:var(--verm)}
+.feito{text-align:center;padding:12px 0}
+.feito h3{font-size:24px;margin:8px 0}
+.feito p{color:var(--mute);margin:6px 0 14px}
+form[hidden]{display:none}

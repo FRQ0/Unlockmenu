@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acharMesaDelivery, clienteNaConta, deliveryPedido, montarItens, observacaoDelivery, totalItens } from "@/lib/delivery";
+import { acharMesaDelivery, ajustesDelivery, clienteNaConta, deliveryPedido, ehDomingo, itemTaxa, montarItens, observacaoDelivery, totalItens } from "@/lib/delivery";
 
 const cats = [{ id: "c1", nome: "Espetinhos" }, { id: "c2", nome: "Jantinha" }];
 const prods = [
@@ -51,5 +51,19 @@ describe("delivery", () => {
     expect(deliveryPedido.safeParse({ ...bom, itens: [{ nome: "Skol", qtd: 0 }] }).success).toBe(false);
     expect(deliveryPedido.safeParse({ ...bom, preco: 1 }).success).toBe(false);
     expect(deliveryPedido.safeParse({ ...bom, ref: "../x" }).success).toBe(false);
+  });
+
+  it("taxa de entrega vira linha do pedido só na entrega", () => {
+    expect(itemTaxa(5, "entrega")).toMatchObject({ product_id: null, nome: "Taxa de entrega", preco: 5, quantidade: 1 });
+    expect(itemTaxa(5, "retirada")).toBeNull();
+    expect(itemTaxa(undefined, "entrega")).toBeNull();
+    expect(ajustesDelivery("espetaria-do-fabinho").taxa).toBe(5);
+    expect(ajustesDelivery("outra-loja")).toEqual({});
+  });
+
+  it("domingo no horário de Brasília", () => {
+    expect(ehDomingo(new Date("2026-12-27T15:00:00Z"))).toBe(true); // domingo meio-dia
+    expect(ehDomingo(new Date("2026-12-28T02:00:00Z"))).toBe(true); // domingo 23h em SP
+    expect(ehDomingo(new Date("2026-12-28T04:00:00Z"))).toBe(false); // segunda 1h em SP
   });
 });

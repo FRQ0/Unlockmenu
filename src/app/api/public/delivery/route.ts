@@ -9,10 +9,11 @@ import { ZodError } from "zod";
 import { adminClient } from "@/lib/supabase/admin";
 import { clientIp, hashIp, requireRateLimit } from "@/lib/security";
 import { tenantPublico } from "@/lib/public-data";
-import { adminTenantPlano } from "@/lib/tenant-server";
-import { tenantHas } from "@/lib/plans";
+import { tenantHas, type TenantPlano } from "@/lib/plans";
 import { enviarPush } from "@/lib/push";
-import { acharMesaDelivery, clienteNaConta, deliveryPedido, montarItens, observacaoDelivery, totalItens } from "@/lib/delivery";
+import { criarLink } from "@/lib/infinitepay";
+import { baseDoTenant } from "@/lib/urls";
+import { acharMesaDelivery, ajustesDelivery, clienteNaConta, deliveryPedido, itemTaxa, montarItens, observacaoDelivery, totalItens } from "@/lib/delivery";
 
 // O site do delivery fica em outro domínio e não usa cookie: libera a leitura da resposta.
 const CORS = {
@@ -52,10 +53,10 @@ async function criar(req: Request) {
     tenantPublico(body.slug),
   ]);
   if (!tenant || !tenant.ativo) throw new HttpError(404, "Estabelecimento indisponível.");
-  const plano = await adminTenantPlano(tenant.id);
-  if (!plano || !tenantHas(plano, "pedidos")) throw new HttpError(403, "O delivery não está ligado no sistema.");
-
   const db = adminClient();
+  const { data: cfg } = await db.from("tenants").select("plano,status,trial_ends_at,slug,dominio_custom,infinitepay_handle").eq("id", tenant.id).maybeSingle();
+  const plano = cfg as (TenantPlano & { slug: string; dominio_custom: string | null; infinitepay_handle: string | null }) | null;
+  if (!plano || !tenantHas(plano, "pedidos")) throw new HttpError(409, "O delivery não está ligado no sistema.");
   const { data: mesas } = await db.from("tables").select("id,nome").eq("tenant_id", tenant.id).eq("ativa", true);
   const mesa = acharMesaDelivery((mesas ?? []) as { id: string; nome: string }[]);
   if (!mesa) throw new HttpError(409, "O delivery não está ligado no sistema.");
@@ -68,6 +69,11 @@ async function criar(req: Request) {
   ]);
   const { ok: itens, faltando } = montarItens(body.itens, (prods ?? []) as never, (cats ?? []) as never);
   if (faltando.length) return resp({ error: "Alguns itens não existem no sistema.", faltando: faltando.slice(0, 10) }, 400);
+  const taxa = itemTaxa(ajustesDelivery(tenant.slug).taxa, body.cliente.tipo);
+  if (taxa) itens.push(taxa); // taxa de entrega conta no caixa como os outros itens
+
+  const online = body.pagarOnline === true && tenantHas(plano, "pagamentos") && !!plano.infinitepay_handle;
+  if (online) body.cliente.pagamento = "Online pelo link (Pix ou cartão)";
 
   const observacao = observacaoDelivery(body.ref, body.cliente);
 
@@ -124,5 +130,33 @@ async function criar(req: Request) {
     }
   });
 
-  return resp({ ok: true, total });
+  // pagamento online: cobrança da conta da mesa Delivery no valor deste pedido; quando a InfinitePay
+  // confirma (webhook já existente), vira pagamento da conta e entra no caixa.
+  let link_url: string | null = null;
+  if (online) {
+    try {
+      const { data: cob, error: eCob } = await db
+        .from("cobrancas")
+        .insert({ tenant_id: tenant.id, origem: "mesa", session_id: sessao, tipo: "link", valor: total, parcelas: 1 })
+        .select("id,token")
+        .single();
+      if (eCob || !cob) throw new Error(eCob?.message ?? "cobrança");
+      const { base, prefixo } = baseDoTenant(plano);
+      const site = (process.env.NEXT_PUBLIC_SITE_URL ?? new URL(req.url).origin).replace(/\/$/, "");
+      const link = await criarLink({
+        handle: plano.infinitepay_handle!,
+        orderNsu: cob.id,
+        centavos: Math.round(total * 100),
+        descricao: `Delivery - ${tenant.nome}`,
+        redirectUrl: `${base}${prefixo}/pago?delivery=1`,
+        webhookUrl: `${site}/api/webhooks/infinitepay?c=${cob.id}&t=${cob.token}`,
+      });
+      await db.rpc("salvar_link_cobranca", { p_id: cob.id, p_url: link.url, p_slug: link.slug });
+      link_url = link.url;
+    } catch (e) {
+      console.error("[delivery] link", e instanceof Error ? e.message : e);
+    }
+  }
+
+  return resp({ ok: true, total, ...(online ? { link_url, pagamento_online: !!link_url } : {}) });
 }

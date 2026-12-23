@@ -9,10 +9,19 @@ import { nomeComEspeto, nomeCurtoEspeto, normalizar, obsEspeto, opcoesEspeto, pe
 
 const txt = (max: number) => z.string().trim().max(max);
 
+// Ajustes do delivery por estabelecimento (o que o painel ainda não tem campo para guardar).
+// taxa: taxa de entrega em reais (entra no pedido e no caixa). domingo: produto em destaque aos domingos.
+export const AJUSTES_DELIVERY: Record<string, { taxa?: number; domingo?: string }> = {
+  "espetaria-do-fabinho": { taxa: 5, domingo: "Frango assado" },
+};
+export const ajustesDelivery = (slug: string) => AJUSTES_DELIVERY[slug] ?? {};
+export const ehDomingo = (agora = new Date()) => agora.toLocaleDateString("en-US", { timeZone: "America/Sao_Paulo", weekday: "short" }) === "Sun";
+
 export const deliveryPedido = z
   .object({
     slug: z.string().regex(/^[a-z0-9-]{3,40}$/),
     ref: z.string().regex(/^[a-z0-9]{6,16}$/),
+    pagarOnline: z.boolean().optional(),
     itens: z
       .array(z.object({ nome: txt(80).min(1), qtd: z.number().int().min(1).max(50), espeto: txt(80).min(1).optional() }).strict())
       .min(1)
@@ -34,7 +43,7 @@ export type DeliveryPedido = z.infer<typeof deliveryPedido>;
 
 type Prod = { id: string; nome: string; preco: number; categoria_id: string | null; disponivel?: boolean };
 type Cat = { id: string; nome: string };
-export type ItemPronto = { product_id: string; nome: string; preco: number; quantidade: number; observacao: string | null };
+export type ItemPronto = { product_id: string | null; nome: string; preco: number; quantidade: number; observacao: string | null };
 
 /** A mesa que recebe o delivery: ativa e chamada "Delivery". */
 export function acharMesaDelivery<T extends { nome: string }>(mesas: T[]): T | null {
@@ -82,6 +91,12 @@ export function observacaoDelivery(ref: string, c: DeliveryPedido["cliente"]): s
 export function clienteNaConta(nome: string): string {
   const n = nome.trim().replace(/\s+/g, " ");
   return (n.length > 30 ? n.slice(0, 30) : n) || "Delivery";
+}
+
+/** Taxa de entrega vira uma linha do pedido, para contar no caixa como o resto. */
+export function itemTaxa(taxa: number | undefined, tipo: "entrega" | "retirada"): ItemPronto | null {
+  if (tipo !== "entrega" || !taxa || taxa <= 0) return null;
+  return { product_id: null, nome: "Taxa de entrega", preco: Math.round(taxa * 100) / 100, quantidade: 1, observacao: null };
 }
 
 export const totalItens = (itens: ItemPronto[]) => Math.round(itens.reduce((s, i) => s + i.preco * i.quantidade, 0) * 100) / 100;

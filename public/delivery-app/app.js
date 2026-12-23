@@ -160,7 +160,7 @@
       t.push(`Endereço: ${$("cli-end").value.trim()}`);
       if ($("cli-ref").value.trim()) t.push(`Referência: ${$("cli-ref").value.trim()}`);
     }
-    let pag = `Pagamento: ${$("cli-pag").value}`;
+    let pag = `Pagamento: ${$("cli-pag").value === "online" ? "online pelo link (Pix ou cartão)" : $("cli-pag").value}`;
     if ($("cli-pag").value === "Dinheiro" && $("cli-troco").value.trim()) pag += ` (troco para R$ ${$("cli-troco").value.trim()})`;
     t.push(pag);
     if ($("cli-obs").value.trim()) t.push(`Obs.: ${$("cli-obs").value.trim()}`);
@@ -252,12 +252,86 @@
       $("erro").hidden = !p;
       $("erro").textContent = p;
       if (p) { e.preventDefault(); return; }
+      if (L.caixaLigado && !b.dataset.whats) { e.preventDefault(); fazerPedido(); return; }
       b.href = linkWhats();
-      mandarProSistema();
+      if (!L.caixaLigado) mandarProSistema();
     }
   });
 
   // manda também para o sistema do bar (se a chave estiver ligada). O WhatsApp sai de qualquer jeito.
+  function corpoPedido() {
+    const sb = L.sistemaDoBar;
+    const entrega = $("tipo-entrega").checked;
+    const v = (id) => $(id).value.trim() || undefined;
+    const online = $("cli-pag").value === "online";
+    return {
+      slug: sb.slug,
+      ref,
+      ...(online ? { pagarOnline: true } : {}),
+      itens: linhas().map((l) => ({ nome: l.item.nome, qtd: l.q, ...(l.esp ? { espeto: l.esp.nome } : {}) })),
+      cliente: {
+        nome: $("cli-nome").value.trim(),
+        tipo: entrega ? "entrega" : "retirada",
+        ...(entrega ? { endereco: v("cli-end"), referencia: v("cli-ref") } : {}),
+        pagamento: online ? "online" : $("cli-pag").value,
+        ...($("cli-pag").value === "Dinheiro" ? { troco: v("cli-troco") } : {}),
+        obs: v("cli-obs"),
+      },
+    };
+  }
+
+  // pedido direto no sistema do bar (caixa ligado): cai na comanda e na cozinha; pagando online, abre o link
+  let enviando = false;
+  async function fazerPedido() {
+    if (enviando) return;
+    enviando = true;
+    const bt = $("enviar");
+    const rotulo = bt.textContent;
+    bt.textContent = "Enviando…";
+    const nota = $("nota-sistema");
+    try {
+      const r = await fetch(L.sistemaDoBar.endereco, { method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify(corpoPedido()) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(String(j.error || "Não deu para enviar o pedido.").replace(/\.$/, "") + (j.faltando ? " (" + j.faltando.join(", ") + ")" : ""));
+      if (j.link_url) { try { sessionStorage.setItem("delivery-link-" + ref, j.link_url); } catch {} }
+      const link = j.link_url || (j.repetido ? (() => { try { return sessionStorage.getItem("delivery-link-" + ref); } catch { return null; } })() : null);
+      sacola = {};
+      salvar();
+      desenharQtds();
+      if (link) {
+        nota.hidden = false;
+        nota.textContent = "Pedido recebido. Abrindo o pagamento…";
+        location.href = link;
+        return;
+      }
+      mostrarFeito(j.pagamento_online === false);
+    } catch (err) {
+      $("erro").hidden = false;
+      $("erro").textContent = err.message + ".";
+      const num = String(L.whatsapp || "").replace(/\D/g, "");
+      if (num) {
+        bt.dataset.whats = "1";
+        bt.href = linkWhats();
+        bt.textContent = "Mandar pelo WhatsApp";
+        return;
+      }
+      bt.textContent = rotulo;
+    } finally {
+      enviando = false;
+    }
+  }
+
+  function mostrarFeito(semLink) {
+    const num = String(L.whatsapp || "").replace(/\D/g, "");
+    $("form").hidden = true;
+    $("linhas").innerHTML = "";
+    let f = $("feito");
+    if (!f) { f = document.createElement("div"); f.id = "feito"; f.className = "feito"; $("form").after(f); }
+    f.innerHTML = `<h3>Pedido recebido!</h3><p>Ele já foi para a cozinha do ${esc(L.nome)}.</p>` +
+      (semLink ? `<p>O pagamento online não abriu agora. Pague na entrega ou na retirada.</p>` : "") +
+      (num ? `<a class="enviar" href="https://wa.me/${num}" target="_blank" rel="noopener">Falar com o bar no WhatsApp</a>` : "");
+  }
+
   function mandarProSistema() {
     const sb = L.sistemaDoBar;
     if (!sb || !sb.ligado || !sb.endereco) return;
@@ -318,8 +392,10 @@
     if (!L.entrega) { $("tipo-entrega").closest("label").hidden = true; $("tipo-retirada").checked = true; }
     if (!L.retirada) $("tipo-retirada").closest("label").hidden = true;
     if (!L.entrega || !L.retirada) $("tipo").hidden = true;
-    $("cli-pag").innerHTML = L.pagamentos.map((p) => `<option>${esc(p)}</option>`).join("");
-    $("nota-num").textContent = String(L.whatsapp || "").replace(/\D/g, "")
+    $("cli-pag").innerHTML = (L.pagarOnline ? `<option value="online">Pagar agora pelo celular (Pix ou cartão)</option>` : "") +
+      L.pagamentos.map((p) => `<option>${esc(p)}</option>`).join("");
+    if (L.caixaLigado) $("enviar").textContent = "Fazer pedido";
+    $("nota-num").textContent = L.caixaLigado ? "O pedido vai direto para a cozinha do bar." : String(L.whatsapp || "").replace(/\D/g, "")
       ? "O WhatsApp abre com a mensagem pronta. É só tocar em enviar."
       : "Teste: o número do bar ainda não foi colocado, então o WhatsApp vai pedir para você escolher o contato.";
 
