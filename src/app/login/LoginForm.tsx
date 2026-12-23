@@ -2,7 +2,8 @@
 import Script from "next/script";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { BellRing, ChartColumn, ChefHat, Loader2 } from "lucide-react";
+import { FUNCOES } from "@/lib/pinEquipe";
 
 declare global {
   interface Window {
@@ -15,6 +16,7 @@ export function LoginForm({ nonce, next, slug, siteKey }: { nonce?: string; next
   const router = useRouter();
   const [aba, setAba] = useState<"pin" | "email">("pin");
   const [pin, setPin] = useState("");
+  const [funcao, setFuncao] = useState<(typeof FUNCOES)[number] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(false);
   const [token, setToken] = useState<string>("");
@@ -64,7 +66,8 @@ export function LoginForm({ nonce, next, slug, siteKey }: { nonce?: string; next
     const f = new FormData(e.currentTarget);
     const casa = slug || String(f.get("slug") || "").trim().toLowerCase();
     if (pin.length < 4) return setErro("Digite o seu PIN.");
-    entrar({ slug: casa, pin, turnstile: token || undefined }, "/api/auth/pin");
+    if (!funcao) return setErro("Escolha se você é garçom, gerente ou cozinha.");
+    entrar({ slug: casa, pin, papel: funcao.papel, turnstile: token || undefined }, "/api/auth/pin");
   }
 
   const tecla = (d: string) => setPin((p) => (p.length < 6 ? p + d : p));
@@ -74,9 +77,25 @@ export function LoginForm({ nonce, next, slug, siteKey }: { nonce?: string; next
     <div className="card p-6">
       {siteKey && <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" nonce={nonce} onLoad={renderTurnstile} />}
 
-      {aba === "pin" ? (
+      {aba === "pin" && !funcao ? (
+        <div className="space-y-3">
+          <h1 className="text-center text-lg font-extrabold">Você é...</h1>
+          {FUNCOES.map((f) => {
+            const Icone = f.papel === "garcom" ? BellRing : f.papel === "gerente" ? ChartColumn : ChefHat;
+            return (
+              <button key={f.papel} type="button" onClick={() => { setFuncao(f); setErro(null); }} className="flex w-full items-center gap-3 rounded-xl bg-papel px-4 py-4 text-left text-xl font-bold active:bg-pedra">
+                <Icone className="h-6 w-6" /> {f.nome}
+              </button>
+            );
+          })}
+          <button type="button" onClick={() => trocarAba("email")} className="block w-full pt-2 text-center text-xs font-semibold text-grafite underline">Entrar com e-mail e senha</button>
+        </div>
+      ) : aba === "pin" && funcao ? (
         <form onSubmit={enviarPin} className="space-y-4" autoComplete="off">
-          <h1 className="text-center text-lg font-extrabold">Digite o seu PIN</h1>
+          <div className="flex items-center justify-between">
+            <h1 className="text-lg font-extrabold">{funcao.nome}: digite o seu PIN</h1>
+            <button type="button" onClick={() => { setFuncao(null); setPin(""); setErro(null); }} className="text-xs font-semibold text-grafite underline">Trocar</button>
+          </div>
           {!slug && (
             <div>
               <label className="rotulo" htmlFor="slug">Código do estabelecimento</label>
@@ -108,7 +127,6 @@ export function LoginForm({ nonce, next, slug, siteKey }: { nonce?: string; next
             {carregando && <Loader2 className="h-5 w-5 animate-spin" />} Entrar
           </button>
           <p className="text-center text-xs text-grafite">Você entra uma vez e o celular fica conectado.</p>
-          <button type="button" onClick={() => trocarAba("email")} className="block w-full text-center text-xs font-semibold text-grafite underline">Entrar com e-mail e senha</button>
         </form>
       ) : (
         <form onSubmit={enviarEmail} className="space-y-4" autoComplete="on">

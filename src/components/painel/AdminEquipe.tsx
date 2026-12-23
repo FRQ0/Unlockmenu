@@ -67,7 +67,7 @@ export function AdminEquipe({ iniciais, eu, setores, areas, temCozinha }: Props)
     <main className="mx-auto max-w-4xl p-4 lg:p-8">
       <div className="flex items-center gap-3">
         <h1 className="text-2xl font-extrabold tracking-tight">Equipe</h1>
-        <button onClick={() => setNovo(true)} className="btn-escuro ml-auto"><Plus className="h-4 w-4" /> Novo garçom</button>
+        <button onClick={() => setNovo(true)} className="btn-escuro ml-auto"><Plus className="h-4 w-4" /> Novo funcionário</button>
       </div>
       {erro && <p role="alert" className="mt-3 rounded-xl bg-estado-vermelho/10 p-3 text-sm font-semibold text-estado-vermelho">{erro}</p>}
 

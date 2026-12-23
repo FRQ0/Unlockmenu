@@ -126,7 +126,13 @@ export const login = z
   })
   .strict();
 export const loginPin = z
-  .object({ slug: z.string().regex(/^[a-z0-9-]{3,40}$/), pin: z.string().regex(/^[0-9]{4,6}$/), turnstile: z.string().max(2048).optional() })
+  .object({
+    slug: z.string().regex(/^[a-z0-9-]{3,40}$/),
+    pin: z.string().regex(/^[0-9]{4,6}$/),
+    // quem a pessoa disse que é na tela de entrar (o dono entra por "Gerente")
+    papel: z.enum(["gerente", "garcom", "cozinha"]).optional(),
+    turnstile: z.string().max(2048).optional(),
+  })
   .strict();
 
 export const tenantCriar = z

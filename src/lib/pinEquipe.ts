@@ -34,3 +34,13 @@ export function navegadorDeApp(ua: string | null | undefined) {
 export function ehAndroid(ua: string | null | undefined) {
   return !!ua && /Android/i.test(ua);
 }
+
+/** Funções que aparecem na tela de entrar, na ordem. O dono entra por "Gerente". */
+export const FUNCOES = [
+  { papel: "garcom", nome: "Garçom" },
+  { papel: "gerente", nome: "Gerente" },
+  { papel: "cozinha", nome: "Cozinha" },
+] as const;
+export function papelConfere(escolhido: string, papel: string) {
+  return escolhido === papel || (escolhido === "gerente" && papel === "dono");
+}

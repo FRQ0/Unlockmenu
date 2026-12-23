@@ -7,7 +7,7 @@ import { clientIp, hashIp, requireRateLimit, verificarTurnstile } from "@/lib/se
 import { adminClient } from "@/lib/supabase/admin";
 import { serverClient } from "@/lib/supabase/server";
 import { cookies } from "next/headers";
-import { CASA_COOKIE } from "@/lib/pinEquipe";
+import { CASA_COOKIE, papelConfere } from "@/lib/pinEquipe";
 
 export const POST = handle(async (req) => {
   assertSameOrigin(req);
@@ -22,6 +22,14 @@ export const POST = handle(async (req) => {
   const admin = adminClient();
   const { data: userId } = await admin.rpc("conferir_pin", { p_slug: body.slug, p_pin: body.pin });
   if (!userId) throw new HttpError(401, "PIN inválido.");
+  if (body.papel) {
+    // o PIN tem que ser de alguém da função escolhida (Gerente, Garçom ou Cozinha)
+    const { data: casa } = await admin.from("tenants").select("id").eq("slug", body.slug).maybeSingle();
+    const { data: m } = casa
+      ? await admin.from("memberships").select("papel").eq("tenant_id", casa.id).eq("user_id", userId as string).eq("ativo", true).maybeSingle()
+      : { data: null };
+    if (!m || !papelConfere(body.papel, m.papel as string)) throw new HttpError(401, "PIN inválido.");
+  }
 
   const { data: u } = await admin.auth.admin.getUserById(userId as string);
   const email = u?.user?.email;

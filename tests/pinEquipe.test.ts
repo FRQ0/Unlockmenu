@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ehEmailInterno, emailInterno, escolherCasa, navegadorDeApp } from "@/lib/pinEquipe";
+import { ehEmailInterno, emailInterno, escolherCasa, navegadorDeApp, papelConfere } from "@/lib/pinEquipe";
 import { funcionarioCriar, funcionarioEditar } from "@/lib/schemas";
 
 describe("garçom com PIN, sem e-mail", () => {
@@ -34,5 +34,12 @@ describe("login por PIN", () => {
   it("reconhece navegador do WhatsApp", () => {
     expect(navegadorDeApp("Mozilla/5.0 (Linux; Android 13) WhatsApp/2.24")).toBe("WhatsApp");
     expect(navegadorDeApp("Mozilla/5.0 (iPhone) Safari/604.1")).toBe(null);
+  });
+  it("PIN só vale na função certa; dono entra por Gerente", () => {
+    expect(papelConfere("garcom", "garcom")).toBe(true);
+    expect(papelConfere("garcom", "cozinha")).toBe(false);
+    expect(papelConfere("cozinha", "garcom")).toBe(false);
+    expect(papelConfere("gerente", "dono")).toBe(true);
+    expect(papelConfere("garcom", "dono")).toBe(false);
   });
 });
