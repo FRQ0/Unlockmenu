@@ -394,7 +394,11 @@
     if (!L.entrega || !L.retirada) $("tipo").hidden = true;
     $("cli-pag").innerHTML = (L.pagarOnline ? `<option value="online">Pagar agora pelo celular (Pix ou cartão)</option>` : "") +
       L.pagamentos.map((p) => `<option>${esc(p)}</option>`).join("");
-    if (L.caixaLigado) $("enviar").textContent = "Fazer pedido";
+    if (L.caixaLigado) {
+      $("enviar").textContent = "Fazer pedido";
+      const sub = document.querySelector(".topo .sub");
+      if (sub) sub.textContent = "Faça seu pedido aqui e ele vai direto para a nossa cozinha.";
+    }
     $("nota-num").textContent = L.caixaLigado ? "O pedido vai direto para a cozinha do bar." : String(L.whatsapp || "").replace(/\D/g, "")
       ? "O WhatsApp abre com a mensagem pronta. É só tocar em enviar."
       : "Teste: o número do bar ainda não foi colocado, então o WhatsApp vai pedir para você escolher o contato.";
