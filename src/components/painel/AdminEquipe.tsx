@@ -17,6 +17,7 @@ export function AdminEquipe({ iniciais, eu, setores, areas, temCozinha }: Props)
   const [lista, setLista] = useState(iniciais);
   const [novo, setNovo] = useState(false);
   const [editando, setEditando] = useState<Membership | null>(null);
+  const [soPin, setSoPin] = useState<Membership | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
   const [comEmail, setComEmail] = useState(false);
@@ -81,12 +82,16 @@ export function AdminEquipe({ iniciais, eu, setores, areas, temCozinha }: Props)
                 {m.papel === "garcom" || m.papel === "gerente" ? ` · ${m.setores.length ? m.setores.join(", ") : "todos os setores"}` : ""}
               </p>
               <p className="text-xs text-grafite/80">{PAPEL[m.papel]?.faz}</p>
-              {m.papel !== "dono" && m.user_id !== eu && (
-                <p className={`mt-1 inline-flex items-center gap-1 text-xs font-semibold ${m.tem_pin ? "text-estado-verde" : "text-estado-vermelho"}`}>
-                  <KeyRound className="h-3.5 w-3.5" /> {m.tem_pin ? "Entra com PIN" : "Sem PIN: toque em Editar para criar"}
-                </p>
-              )}
+              <p className={`mt-1 inline-flex items-center gap-1 text-xs font-semibold ${m.tem_pin ? "text-estado-verde" : "text-estado-vermelho"}`}>
+                <KeyRound className="h-3.5 w-3.5" />{" "}
+                {m.tem_pin
+                  ? m.papel === "dono" ? "Entra com PIN (por Gerente)" : "Entra com PIN"
+                  : m.papel === "dono" || m.user_id === eu ? "Sem PIN: toque em Criar PIN" : "Sem PIN: toque em Editar para criar"}
+              </p>
             </div>
+            {(m.user_id === eu || m.papel === "dono") && (
+              <button onClick={() => setSoPin(m)} className="btn-secundario px-3 py-1.5 text-xs"><KeyRound className="h-3.5 w-3.5" /> {m.tem_pin ? "Trocar PIN" : "Criar PIN"}</button>
+            )}
             {m.user_id !== eu && m.papel !== "dono" && (
               <div className="flex flex-wrap gap-2">
                 <button onClick={() => setEditando(m)} className="btn-secundario px-3 py-1.5 text-xs"><Pencil className="h-3.5 w-3.5" /> Editar / PIN</button>
@@ -112,6 +117,19 @@ export function AdminEquipe({ iniciais, eu, setores, areas, temCozinha }: Props)
             await api(`/api/app/equipe/${editando.id}`, "PATCH", { pin });
             setLista((l) => l.map((x) => (x.id === editando.id ? { ...x, tem_pin: !!pin } : x)));
             setEditando((e) => (e ? { ...e, tem_pin: !!pin } : e));
+          }}
+        />
+      )}
+
+      {soPin && (
+        <SoPin
+          m={soPin}
+          voce={soPin.user_id === eu}
+          onFechar={() => setSoPin(null)}
+          onPin={async (pin) => {
+            await api(`/api/app/equipe/${soPin.id}`, "PATCH", { pin });
+            setLista((l) => l.map((x) => (x.id === soPin.id ? { ...x, tem_pin: !!pin } : x)));
+            setSoPin((e) => (e ? { ...e, tem_pin: !!pin } : e));
           }}
         />
       )}
@@ -294,6 +312,65 @@ function EditarFuncionario({
         )}
         <button disabled={salvando || !nome.trim()} className="btn-escuro w-full py-3">{salvando && <Loader2 className="h-4 w-4 animate-spin" />} Salvar</button>
       </form>
+    </div>
+  );
+}
+
+/** PIN do dono (ou o seu): só criar, trocar ou tirar o PIN, sem mexer em papel ou acesso. */
+function SoPin({ m, voce, onFechar, onPin }: { m: Membership; voce: boolean; onFechar: () => void; onPin: (pin: string | null) => Promise<void> }) {
+  const [pin, setPin] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+  const [salvando, setSalvando] = useState(false);
+
+  async function trocar(novo: string | null) {
+    if (novo !== null && !/^[0-9]{4,6}$/.test(novo)) {
+      setMsg("O PIN precisa ter de 4 a 6 números.");
+      return;
+    }
+    setSalvando(true);
+    setMsg(null);
+    try {
+      await onPin(novo);
+      setPin("");
+      setMsg(novo ? "PIN salvo. Para entrar, escolha Gerente e digite este PIN." : "PIN tirado.");
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : "Não deu para salvar o PIN.");
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4">
+      <div className="card w-full max-w-md space-y-4 rounded-b-none p-5 pb-seguro sm:rounded-b-[18px] sm:pb-5">
+        <div className="flex items-center">
+          <h2 className="text-lg font-extrabold">{voce ? "Seu PIN" : `PIN de ${m.nome}`}</h2>
+          <button type="button" onClick={onFechar} className="ml-auto p-2" aria-label="Fechar"><X className="h-5 w-5" /></button>
+        </div>
+        <div className="rounded-xl border border-pedra p-3">
+          <label className="rotulo" htmlFor="spin">{m.tem_pin ? "Trocar o PIN" : "Criar PIN"}</label>
+          <div className="flex gap-2">
+            <input
+              id="spin"
+              value={pin}
+              onChange={(e) => setPin(e.target.value.replace(/[^0-9]/g, "").slice(0, 6))}
+              inputMode="numeric"
+              maxLength={6}
+              autoComplete="off"
+              placeholder="4 a 6 números"
+              className="campo flex-1 text-center text-xl tracking-[.4em]"
+            />
+            <button type="button" disabled={salvando || pin.length < 4} onClick={() => trocar(pin)} className="btn-escuro px-4">
+              {salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : "Salvar PIN"}
+            </button>
+          </div>
+          <p className="mt-1 text-xs text-grafite">{m.papel === "dono" ? "O dono entra escolhendo Gerente na tela de entrar." : "Escolha a sua função na tela de entrar e digite o PIN."}</p>
+          {m.tem_pin && (
+            <button type="button" disabled={salvando} onClick={() => trocar(null)} className="mt-2 text-xs font-semibold text-estado-vermelho underline">Tirar o PIN</button>
+          )}
+          {msg && <p role="status" className="mt-2 text-xs font-semibold">{msg}</p>}
+        </div>
+      </div>
     </div>
   );
 }

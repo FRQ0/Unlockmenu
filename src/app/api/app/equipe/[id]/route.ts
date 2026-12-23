@@ -10,9 +10,10 @@ export const PATCH = staffRoute<{ id: string }>(["dono"], async ({ supabase, ten
   if (campos.setores?.length) requireFeature(tenant, "painel_garcom_setores");
 
   // confirma (com RLS) que a pessoa é deste estabelecimento e não é o próprio dono
-  const { data: alvo } = await supabase.from("memberships").select("id,user_id").eq("id", membershipId).eq("tenant_id", tenant.id).maybeSingle();
+  const { data: alvo } = await supabase.from("memberships").select("id,user_id,papel").eq("id", membershipId).eq("tenant_id", tenant.id).maybeSingle();
   if (!alvo) throw new HttpError(404, "Funcionário não encontrado.");
   if (alvo.user_id === user.id && (campos.papel || campos.ativo === false)) throw new HttpError(400, "Você não pode alterar o próprio acesso.");
+  if (alvo.papel === "dono" && (campos.papel || campos.ativo === false)) throw new HttpError(400, "O acesso do dono não muda por aqui.");
 
   if (Object.keys(campos).length) {
     const { error } = await supabase.from("memberships").update(campos).eq("id", membershipId).eq("tenant_id", tenant.id);
