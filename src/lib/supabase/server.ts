@@ -4,6 +4,7 @@ import "server-only";
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { serverEnv } from "../env";
+import { SESSAO_MAX_AGE } from "../pinEquipe";
 
 export const COOKIE_OPTIONS: CookieOptions = {
   httpOnly: true,
@@ -15,12 +16,13 @@ export const COOKIE_OPTIONS: CookieOptions = {
 export async function serverClient() {
   const store = await cookies();
   return createServerClient(serverEnv.supabaseUrl, serverEnv.anonKey, {
-    cookieOptions: COOKIE_OPTIONS,
+    // garçom entra uma vez e continua logado, também abrindo pelo link no navegador
+    cookieOptions: { ...COOKIE_OPTIONS, maxAge: SESSAO_MAX_AGE },
     cookies: {
       getAll: () => store.getAll(),
       setAll: (list) => {
         try {
-          list.forEach(({ name, value, options }) => store.set(name, value, { ...options, ...COOKIE_OPTIONS }));
+          list.forEach(({ name, value, options }) => store.set(name, value, { maxAge: SESSAO_MAX_AGE, ...options, ...COOKIE_OPTIONS }));
         } catch {
           // chamado de um Server Component: o middleware renova os cookies
         }

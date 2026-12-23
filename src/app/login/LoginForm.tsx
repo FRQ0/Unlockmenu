@@ -10,9 +10,11 @@ declare global {
   }
 }
 
-export function LoginForm({ nonce, next, siteKey }: { nonce?: string; next?: string; siteKey: string }) {
+// O jeito normal é o PIN: cada garçom digita o seu e pronto. E-mail fica escondido para o dono.
+export function LoginForm({ nonce, next, slug, siteKey }: { nonce?: string; next?: string; slug?: string; siteKey: string }) {
   const router = useRouter();
-  const [aba, setAba] = useState<"email" | "pin">("email");
+  const [aba, setAba] = useState<"pin" | "email">("pin");
+  const [pin, setPin] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(false);
   const [token, setToken] = useState<string>("");
@@ -25,76 +27,109 @@ export function LoginForm({ nonce, next, siteKey }: { nonce?: string; next?: str
   }
   useEffect(renderTurnstile);
 
-  async function enviar(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  function trocarAba(a: "pin" | "email") {
+    setAba(a);
+    setErro(null);
+    // o Turnstile fica no mesmo lugar nas duas abas; recria se a caixa mudou
+    widget.current = null;
+    setToken("");
+  }
+
+  async function entrar(body: Record<string, unknown>, url: string) {
     setErro(null);
     setCarregando(true);
-    const f = new FormData(e.currentTarget);
-    const body =
-      aba === "email"
-        ? { email: f.get("email"), senha: f.get("senha"), site: f.get("site") || undefined, next, turnstile: token || undefined }
-        : { slug: f.get("slug"), pin: f.get("pin"), turnstile: token || undefined };
     try {
-      const r = await fetch(aba === "email" ? "/api/auth/login" : "/api/auth/pin", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
+      const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || "Não foi possível entrar.");
       router.replace(j.next || "/app");
       router.refresh();
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível entrar.");
+      setPin("");
       if (widget.current) window.turnstile?.reset(widget.current);
       setToken("");
-    } finally {
       setCarregando(false);
     }
   }
 
+  function enviarEmail(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    entrar({ email: f.get("email"), senha: f.get("senha"), site: f.get("site") || undefined, next, turnstile: token || undefined }, "/api/auth/login");
+  }
+
+  function enviarPin(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const casa = slug || String(f.get("slug") || "").trim().toLowerCase();
+    if (pin.length < 4) return setErro("Digite o seu PIN.");
+    entrar({ slug: casa, pin, turnstile: token || undefined }, "/api/auth/pin");
+  }
+
+  const tecla = (d: string) => setPin((p) => (p.length < 6 ? p + d : p));
+  const precisaRobo = !!siteKey && !token;
+
   return (
     <div className="card p-6">
       {siteKey && <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" nonce={nonce} onLoad={renderTurnstile} />}
-      <div className="mb-5 grid grid-cols-2 rounded-xl bg-papel p-1 text-sm font-semibold">
-        {(["email", "pin"] as const).map((a) => (
-          <button key={a} type="button" onClick={() => setAba(a)} className={`rounded-lg py-2 ${aba === a ? "bg-white shadow-suave" : "text-grafite"}`}>
-            {a === "email" ? "E-mail e senha" : "PIN do salão"}
-          </button>
-        ))}
-      </div>
-      <form onSubmit={enviar} className="space-y-4" autoComplete="on">
-        {aba === "email" ? (
-          <>
-            <div>
-              <label className="rotulo" htmlFor="email">E-mail</label>
-              <input id="email" name="email" type="email" required maxLength={120} autoComplete="username" className="campo" />
-            </div>
-            <div>
-              <label className="rotulo" htmlFor="senha">Senha</label>
-              <input id="senha" name="senha" type="password" required maxLength={72} autoComplete="current-password" className="campo" />
-            </div>
-            {/* honeypot: invisível para pessoas */}
-            <input name="site" tabIndex={-1} autoComplete="off" aria-hidden className="absolute -left-[9999px] h-0 w-0 opacity-0" />
-          </>
-        ) : (
-          <>
+
+      {aba === "pin" ? (
+        <form onSubmit={enviarPin} className="space-y-4" autoComplete="off">
+          <h1 className="text-center text-lg font-extrabold">Digite o seu PIN</h1>
+          {!slug && (
             <div>
               <label className="rotulo" htmlFor="slug">Código do estabelecimento</label>
-              <input id="slug" name="slug" required pattern="[a-z0-9-]{3,40}" placeholder="ex.: pizzaria-forno" className="campo" autoCapitalize="none" />
+              <input id="slug" name="slug" required pattern="[a-z0-9-]{3,40}" placeholder="ex.: espetaria-do-fabinho" className="campo" autoCapitalize="none" />
             </div>
-            <div>
-              <label className="rotulo" htmlFor="pin">PIN</label>
-              <input id="pin" name="pin" required inputMode="numeric" pattern="[0-9]{4,6}" maxLength={6} autoComplete="off" className="campo text-center text-2xl tracking-[.5em]" />
-            </div>
-          </>
-        )}
-        <div ref={caixa} />
-        {erro && <p role="alert" className="text-sm font-semibold text-estado-vermelho">{erro}</p>}
-        <button disabled={carregando || (!!siteKey && !token)} className="btn-escuro w-full py-3">
-          {carregando && <Loader2 className="h-4 w-4 animate-spin" />} Entrar
-        </button>
-      </form>
+          )}
+          {/* não é type="password" para o navegador não oferecer salvar o PIN */}
+          <input
+            aria-label="PIN"
+            value={pin}
+            onChange={(e) => setPin(e.target.value.replace(/[^0-9]/g, "").slice(0, 6))}
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={6}
+            className="campo text-center text-3xl tracking-[.6em] [-webkit-text-security:disc]"
+            type="text"
+          />
+          <div className="grid grid-cols-3 gap-2">
+            {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
+              <button key={d} type="button" onClick={() => tecla(d)} className="rounded-xl bg-papel py-4 text-2xl font-bold active:bg-pedra">{d}</button>
+            ))}
+            <button type="button" onClick={() => setPin("")} className="rounded-xl py-4 text-sm font-semibold text-grafite">Limpar</button>
+            <button type="button" onClick={() => tecla("0")} className="rounded-xl bg-papel py-4 text-2xl font-bold active:bg-pedra">0</button>
+            <button type="button" onClick={() => setPin((p) => p.slice(0, -1))} className="rounded-xl py-4 text-sm font-semibold text-grafite">Apagar</button>
+          </div>
+          <div ref={caixa} />
+          {erro && <p role="alert" className="text-center text-sm font-semibold text-estado-vermelho">{erro}</p>}
+          <button disabled={carregando || pin.length < 4 || precisaRobo} className="btn-escuro w-full py-4 text-lg">
+            {carregando && <Loader2 className="h-5 w-5 animate-spin" />} Entrar
+          </button>
+          <p className="text-center text-xs text-grafite">Você entra uma vez e o celular fica conectado.</p>
+          <button type="button" onClick={() => trocarAba("email")} className="block w-full text-center text-xs font-semibold text-grafite underline">Entrar com e-mail e senha</button>
+        </form>
+      ) : (
+        <form onSubmit={enviarEmail} className="space-y-4" autoComplete="on">
+          <div>
+            <label className="rotulo" htmlFor="email">E-mail</label>
+            <input id="email" name="email" type="email" required maxLength={120} autoComplete="username" className="campo" />
+          </div>
+          <div>
+            <label className="rotulo" htmlFor="senha">Senha</label>
+            <input id="senha" name="senha" type="password" required maxLength={72} autoComplete="current-password" className="campo" />
+          </div>
+          {/* honeypot: invisível para pessoas */}
+          <input name="site" tabIndex={-1} autoComplete="off" aria-hidden className="absolute -left-[9999px] h-0 w-0 opacity-0" />
+          <div ref={caixa} />
+          {erro && <p role="alert" className="text-sm font-semibold text-estado-vermelho">{erro}</p>}
+          <button disabled={carregando || precisaRobo} className="btn-escuro w-full py-3">
+            {carregando && <Loader2 className="h-4 w-4 animate-spin" />} Entrar
+          </button>
+          <button type="button" onClick={() => trocarAba("pin")} className="block w-full text-center text-xs font-semibold text-grafite underline">Voltar para o PIN</button>
+        </form>
+      )}
     </div>
   );
 }

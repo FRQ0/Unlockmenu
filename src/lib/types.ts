@@ -39,6 +39,8 @@ export type Membership = {
   nome: string;
   setores: string[];
   ativo: boolean;
+  /** só na tela de Equipe: se a pessoa já tem PIN para entrar */
+  tem_pin?: boolean;
 };
 
 export type Mesa = { id: string; tenant_id: string; nome: string; token_publico: string; area: string | null; ordem: number; ativa: boolean };

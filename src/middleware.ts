@@ -3,6 +3,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { buildCsp, SECURITY_HEADERS } from "@/lib/csp";
+import { SESSAO_MAX_AGE } from "@/lib/pinEquipe";
 
 const ROOT = (process.env.NEXT_PUBLIC_ROOT_DOMAIN ?? "").toLowerCase();
 const cacheDominio = new Map<string, { slug: string | null; ate: number }>();
@@ -79,7 +80,7 @@ export async function middleware(req: NextRequest) {
   const precisaSessao = /^\/(app|admin-master|login|api\/app|api\/admin|api\/auth)/.test(url.pathname);
   if (precisaSessao && process.env.NEXT_PUBLIC_SUPABASE_URL) {
     const supabase = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
-      cookieOptions: { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/" },
+      cookieOptions: { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: SESSAO_MAX_AGE },
       cookies: {
         getAll: () => req.cookies.getAll(),
         setAll: (list) => {
@@ -88,7 +89,7 @@ export async function middleware(req: NextRequest) {
             ? NextResponse.rewrite(rewrite, { request: { headers: reqHeaders } })
             : NextResponse.next({ request: { headers: reqHeaders } });
           list.forEach(({ name, value, options }) =>
-            res.cookies.set(name, value, { ...options, httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/" }),
+            res.cookies.set(name, value, { maxAge: SESSAO_MAX_AGE, ...options, httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/" }),
           );
         },
       },

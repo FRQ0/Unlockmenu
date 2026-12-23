@@ -90,22 +90,29 @@ export const eventoPublico = z
 const senha = z.string().min(10, "Mínimo de 10 caracteres").max(72);
 export const PAPEIS = ["dono", "gerente", "garcom", "cozinha"] as const;
 
+export const pinFuncionario = z.string().regex(/^[0-9]{4,6}$/, "O PIN precisa ter de 4 a 6 números.");
+
+// Garçom entra só com PIN (sem e-mail). E-mail e senha ficam opcionais, para quem quiser
+// entrar também por e-mail (ex.: gerente). Precisa de um dos dois jeitos.
 export const funcionarioCriar = z
   .object({
     nome: texto(1, 60),
-    email: z.string().trim().toLowerCase().email().max(120),
-    senha,
+    pin: pinFuncionario.optional(),
+    email: z.string().trim().toLowerCase().email().max(120).optional(),
+    senha: senha.optional(),
     papel: z.enum(["gerente", "garcom", "cozinha"]),
     setores: z.array(texto(1, 30)).max(10).optional(),
   })
-  .strict();
+  .strict()
+  .refine((b) => !!b.pin || (!!b.email && !!b.senha), { message: "Coloque um PIN (ou e-mail e senha)." })
+  .refine((b) => !b.email === !b.senha, { message: "Para entrar por e-mail, preencha e-mail e senha." });
 export const funcionarioEditar = z
   .object({
     nome: texto(1, 60).optional(),
     papel: z.enum(["gerente", "garcom", "cozinha"]).optional(),
     setores: z.array(texto(1, 30)).max(10).optional(),
     ativo: z.boolean().optional(),
-    pin: z.string().regex(/^[0-9]{4,6}$/).nullable().optional(),
+    pin: pinFuncionario.nullable().optional(),
   })
   .strict();
 

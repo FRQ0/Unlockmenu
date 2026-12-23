@@ -1,17 +1,22 @@
-// Login rápido por PIN (tablet/celular do salão). PIN curto exige rate limit forte:
-// 5 tentativas por IP e 20 por estabelecimento a cada 15 min.
+// Login por PIN (cada garçom tem o seu). PIN curto exige limite de tentativas:
+// 10 por IP (o Wi-Fi do bar é um IP só para todos) e 30 por estabelecimento a cada 15 min,
+// mais 100 por dia por estabelecimento e o Turnstile (se configurado). Depois de entrar, a sessão fica guardada por 400 dias.
 import { assertSameOrigin, handle, HttpError, json, readJson } from "@/lib/http";
 import { loginPin } from "@/lib/schemas";
 import { clientIp, hashIp, requireRateLimit, verificarTurnstile } from "@/lib/security";
 import { adminClient } from "@/lib/supabase/admin";
 import { serverClient } from "@/lib/supabase/server";
+import { cookies } from "next/headers";
+import { CASA_COOKIE } from "@/lib/pinEquipe";
 
 export const POST = handle(async (req) => {
   assertSameOrigin(req);
   const body = loginPin.parse(await readJson(req, 4096));
   const ip = await clientIp();
-  await requireRateLimit(`pin:ip:${hashIp(ip)}`, 5, 900);
-  await requireRateLimit(`pin:slug:${body.slug}`, 20, 900);
+  await requireRateLimit(`pin:ip:${hashIp(ip)}`, 10, 900);
+  await requireRateLimit(`pin:slug:${body.slug}`, 30, 900);
+  // teto por dia: garçom entra uma vez só, então 100 tentativas no dia sobram
+  await requireRateLimit(`pin:slug:dia:${body.slug}`, 100, 86400);
   if (!(await verificarTurnstile(body.turnstile, ip))) throw new HttpError(400, "Confirme que você não é um robô.");
 
   const admin = adminClient();
@@ -27,5 +32,7 @@ export const POST = handle(async (req) => {
   const supabase = await serverClient();
   const { error: e2 } = await supabase.auth.verifyOtp({ type: "magiclink", token_hash: link.properties.hashed_token });
   if (e2) throw new HttpError(500, "Não foi possível entrar agora.");
-  return json({ ok: true, next: "/app/garcom" });
+  // lembra a casa neste celular: na próxima vez é só digitar o PIN
+  (await cookies()).set(CASA_COOKIE, body.slug, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 400 * 24 * 60 * 60 });
+  return json({ ok: true, next: "/app" });
 });

@@ -28,7 +28,7 @@ O CI (`.github/workflows/ci.yml`) roda tudo isso a cada push.
 | 8 | Bloquear mass assignment | Duas camadas: (1) Zod `.strict()` recusa qualquer campo fora da lista; (2) no Postgres, `grant update (colunas...)` por coluna. O dono não consegue mudar `plano`, `status`, `trial_ends_at` nem `tenant_id`, mesmo chamando o banco direto. | `src/lib/schemas.ts`, `0002_rls.sql` |
 | 9 | Proteger cookies | Cookies de sessão `httpOnly`, `secure` (em produção) e `SameSite=Lax`. O refresh token nunca fica acessível ao JavaScript. O tempo real recebe só um access token curto. | `src/lib/supabase/server.ts`, `src/middleware.ts` |
 | 10 | Hash nas senhas | Supabase Auth (bcrypt). Senha mínima de 10 caracteres para a equipe. PIN em bcrypt. | `src/lib/schemas.ts` |
-| 11 | Rate limit | Contador no Postgres (falha fechada). Login: 10/IP e 5/e-mail a cada 15 min. PIN: 5/IP e 20/estabelecimento. 2FA: 5 a cada 15 min. Chamado: 20/IP, 3/mesa e 6/aparelho a cada 5 min, e 1 chamado aberto por mesa. Upload: 60/hora. | `public.rate_limit_hit`, `criar_chamado` |
+| 11 | Rate limit | Contador no Postgres (falha fechada). Login: 10/IP e 5/e-mail a cada 15 min. PIN: 10/IP e 30/estabelecimento a cada 15 min, e 100/estabelecimento por dia. 2FA: 5 a cada 15 min. Chamado: 20/IP, 3/mesa e 6/aparelho a cada 5 min, e 1 chamado aberto por mesa. Upload: 60/hora. | `public.rate_limit_hit`, `criar_chamado` |
 | 12 | Bot protection | Cloudflare Turnstile no login (liga quando as chaves estão configuradas) e campo honeypot invisível. O cliente final não precisa disso: sem o token da mesa (128 bits) não há como chamar. | `src/app/login`, `src/lib/security.ts` |
 | 13 | Queries parametrizadas | Nenhum SQL montado com texto: supabase-js/PostgREST parametriza tudo, e as funções SQL usam parâmetros, sem `EXECUTE` dinâmico. | `supabase/migrations` |
 | 14 | Validação dos inputs | Zod em toda rota: tipos, tamanhos, regex (token só hexadecimal, URL só `https://`), listas fechadas. `CHECK` no banco repete as regras. Corpo da requisição tem limite de tamanho. | `src/lib/schemas.ts`, `src/lib/http.ts` |
@@ -45,7 +45,7 @@ O CI (`.github/workflows/ci.yml`) roda tudo isso a cada push.
 |----------|----------|
 | Protegeu as rotas de API com autenticação? | Sim. Rotas `/api/app/*` passam por `staffRoute` (login + papel + CSRF), e `/api/admin/*` exigem super-admin com 2FA. As rotas públicas (`/api/public/*`) exigem o token secreto da mesa e têm rate limit. |
 | Criptografou as senhas dos usuários no banco? | Sim: bcrypt via Supabase Auth, e PIN também em bcrypt. |
-| Validou a quantidade de tentativas de login? | Sim: 10 por IP e 5 por e-mail a cada 15 min. PIN: 5 por IP. 2FA: 5 tentativas. |
+| Validou a quantidade de tentativas de login? | Sim: 10 por IP e 5 por e-mail a cada 15 min. PIN: 10 por IP e 30 por estabelecimento a cada 15 min, 100 por dia. 2FA: 5 tentativas. |
 | Criou as políticas de RLS nas tabelas? | Sim, em todas, com 54 testes automatizados provando o isolamento. |
 | Salvou os dados do usuário com criptografia? | Senhas e PINs em hash. IP só como HMAC. Nenhum dado pessoal do cliente final é coletado. Tudo trafega em HTTPS e fica em disco criptografado no Supabase. |
 

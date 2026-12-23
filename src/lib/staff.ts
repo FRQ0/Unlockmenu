@@ -65,3 +65,8 @@ export async function staffPage(papeis?: Papel[]): Promise<StaffCtx> {
 
 export const PODE_GERIR: Papel[] = ["dono", "gerente"];
 export const PODE_ATENDER: Papel[] = ["dono", "gerente", "garcom"];
+
+/** Para a tela de login: quem já está logado vai direto para o painel. */
+export async function temSessaoDaEquipe(): Promise<boolean> {
+  return !!(await loadStaff());
+}
