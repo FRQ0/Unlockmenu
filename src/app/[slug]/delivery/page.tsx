@@ -29,7 +29,7 @@ export async function generateMetadata({ params }: P): Promise<Metadata> {
   const logo = logoDe(t);
   return {
     title: `Delivery · ${t.nome}`,
-    description: `Peça no ${t.nome} pelo celular. O pedido chega pronto no WhatsApp.`,
+    description: ajustesDelivery(t.slug).soSistema ? `Peça no ${t.nome} pelo celular. O pedido vai direto para a nossa cozinha.` : `Peça no ${t.nome} pelo celular. O pedido chega pronto no WhatsApp.`,
     icons: logo ? { icon: logo } : undefined,
     openGraph: { title: `Delivery · ${t.nome}`, description: "Faça seu pedido pelo celular.", images: logo ? [logo] : [] },
   };
