@@ -105,7 +105,6 @@
             ${i.foto ? `<img src="${esc(i.foto)}" alt="" loading="lazy">` : ""}
             <div class="qtd" data-id="${i.id}"></div>
           </div>`).join("")}
-        ${L.soSistema ? `<a class="voltar" href="#cats-guia">↑ Ver todas as opções</a>` : ""}
       </section>`).join("");
   }
 
@@ -379,7 +378,8 @@
   const navObs = new IntersectionObserver((ents) => {
     for (const en of ents) if (en.isIntersecting) {
       for (const a of document.querySelectorAll(".cats a")) a.classList.toggle("ativo", a.dataset.cat === en.target.id);
-      document.querySelector(`.cats a[data-cat="${en.target.id}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      const nav = $("cats"), a = nav.querySelector(`a[data-cat="${en.target.id}"]`);
+      if (a && (a.offsetLeft < nav.scrollLeft || a.offsetLeft + a.offsetWidth > nav.scrollLeft + nav.clientWidth)) nav.scrollTo({ left: Math.max(0, a.offsetLeft - 16), behavior: "smooth" });
     }
   }, { rootMargin: "-70px 0px -70% 0px" });
 
@@ -409,7 +409,7 @@
       const g = document.createElement("p");
       g.id = "cats-guia";
       g.className = "cats-guia";
-      g.textContent = "Toque no que você quer ver:";
+      g.textContent = "Arraste para o lado para ver tudo →";
       $("cats").before(g);
     }
     let salvo = dados && dados.sacola ? dados : null;
