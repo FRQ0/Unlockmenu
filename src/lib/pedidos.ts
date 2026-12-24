@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 export type PedidoStatus = "novo" | "preparando" | "pronto" | "entregue" | "cancelado";
 /** cozinha: false quando a categoria do produto não sai na impressora da cozinha (ex.: cerveja). */
-export type PedidoItem = { nome: string; quantidade: number; preco: number; observacao: string | null; cliente: string | null; cozinha?: boolean };
+export type PedidoItem = { id?: string; nome: string; quantidade: number; preco: number; observacao: string | null; cliente: string | null; cozinha?: boolean };
 export type Pedido = {
   id: string;
   table_id: string;
@@ -16,11 +16,11 @@ export type Pedido = {
   itens: PedidoItem[];
 };
 
-const COLS = "id,table_id,status,total,observacao,criado_em,criado_por,tables(nome),order_items(product_id,nome,quantidade,preco,observacao,cliente)";
+const COLS = "id,table_id,status,total,observacao,criado_em,criado_por,tables(nome),order_items(id,product_id,nome,quantidade,preco,observacao,cliente)";
 
 type Linha = {
   id: string; table_id: string; status: PedidoStatus; total: number | string; observacao: string | null; criado_em: string; criado_por: string | null;
-  tables: { nome: string } | null; order_items: { product_id: string | null; nome: string; quantidade: number; preco: number | string; observacao: string | null; cliente: string | null }[];
+  tables: { nome: string } | null; order_items: { id: string; product_id: string | null; nome: string; quantidade: number; preco: number | string; observacao: string | null; cliente: string | null }[];
 };
 
 function montar(l: Linha, nomes: Map<string, string>, semCozinha?: Set<string>, donos?: Set<string>): Pedido {
@@ -35,7 +35,7 @@ function montar(l: Linha, nomes: Map<string, string>, semCozinha?: Set<string>, 
     observacao: l.observacao,
     criado_em: l.criado_em,
     garcom: l.criado_por ? (nomes.get(l.criado_por)?.split(" ")[0] ?? null) : null,
-    itens: (l.order_items ?? []).map((i) => ({ nome: i.nome, quantidade: i.quantidade, preco: Number(i.preco), observacao: i.observacao, cliente: i.cliente ?? null, ...(semCozinha ? { cozinha: doDono || !(i.product_id && semCozinha.has(i.product_id)) } : {}) })),
+    itens: (l.order_items ?? []).map((i) => ({ id: i.id, nome: i.nome, quantidade: i.quantidade, preco: Number(i.preco), observacao: i.observacao, cliente: i.cliente ?? null, ...(semCozinha ? { cozinha: doDono || !(i.product_id && semCozinha.has(i.product_id)) } : {}) })),
   };
 }
 

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { jaPagou, pessoasQuePagaram } from "@/lib/pessoasPagas";
 import { agruparItens } from "@/lib/agrupar";
-import { ChevronDown, Loader2, Plus, Printer, Receipt, Users, Wallet, X } from "lucide-react";
+import { ChevronDown, Loader2, Minus, Pencil, Plus, Printer, Receipt, Trash2, Users, Wallet, X } from "lucide-react";
 import { Pagamento, type PixConfig } from "./Pagamento";
 import { preco } from "@/lib/format";
 import { api } from "./api";
@@ -11,7 +11,7 @@ import { api } from "./api";
 type Pag = { id: string; metodo: string; valor: number; recebido: number | null; cliente: string | null };
 type Conta = { pedidos: Pedido[]; total: number; pagamentos: Pag[]; pago: number; falta: number };
 const NOME_METODO: Record<string, string> = { pix: "Pix", debito: "Débito", credito: "Crédito", dinheiro: "Dinheiro" };
-type Pedido = { id: string; status: string; total: number; criado_em: string; itens: { nome: string; quantidade: number; preco: number; observacao: string | null; cliente: string | null }[] };
+type Pedido = { id: string; status: string; total: number; criado_em: string; itens: { id?: string; nome: string; quantidade: number; preco: number; observacao: string | null; cliente: string | null }[] };
 const STATUS: Record<string, string> = { novo: "Anotado", preparando: "Anotado", pronto: "Anotado", entregue: "Entregue" };
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -82,6 +82,29 @@ export function ContaMesa({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mesa.id]);
 
+  // corrigir pedido errado: muda a quantidade ou tira o item; o certo entra por "+ Pedido"
+  const [corrigindo, setCorrigindo] = useState(false);
+  const [mexendo, setMexendo] = useState<string | null>(null);
+  const itensParaCorrigir = (dados?.pedidos ?? []).flatMap((p) =>
+    p.itens.filter((i) => i.id && !(comPagamento && saiu(i.cliente))).map((i) => ({ ...i, id: i.id!, hora: p.criado_em })),
+  );
+  async function mudarQuantidade(i: { id: string; nome: string; quantidade: number }, quantidade: number) {
+    if (quantidade === 0 && !confirm(`Tirar ${i.quantidade}× ${i.nome} da conta?`)) return;
+    setErro(null);
+    setAviso(null);
+    setMexendo(i.id);
+    try {
+      await api(`/api/app/itens/${i.id}`, quantidade === 0 ? "DELETE" : "PATCH", quantidade === 0 ? undefined : { quantidade });
+      await carregar();
+      setAviso(quantidade === 0 ? `${i.nome} saiu da conta.` : `${i.nome}: agora ${quantidade}×.`);
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Erro ao corrigir");
+      carregar();
+    } finally {
+      setMexendo(null);
+    }
+  }
+
   const [imprimindoNota, setImprimindoNota] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   /** manda a notinha (da mesa toda ou de uma pessoa) para a impressora da Cozinha */
@@ -149,6 +172,15 @@ export function ContaMesa({
         <header className="flex items-center gap-2 border-b border-pedra p-4">
           <Receipt className="h-5 w-5" />
           <p className="flex-1 text-lg font-extrabold">Conta · {mesa.nome}</p>
+          {fechadaCom === null && dados && dados.pedidos.length > 0 && (
+            <button
+              onClick={() => { setCorrigindo((c) => !c); setErro(null); setAviso(null); }}
+              className={`flex items-center gap-1 rounded-xl px-3 py-2 text-sm font-bold ${corrigindo ? "bg-grafite text-white" : "bg-papel"}`}
+              aria-pressed={corrigindo}
+            >
+              <Pencil className="h-4 w-4" /> {corrigindo ? "Pronto" : "Corrigir"}
+            </button>
+          )}
           <button onClick={fechadaCom !== null ? onFechada : onFechar} className="p-2" aria-label="Fechar"><X className="h-5 w-5" /></button>
         </header>
         {fechadaCom !== null ? (
@@ -164,13 +196,41 @@ export function ContaMesa({
           <>
             <div className="flex-1 rolagem p-4">
               {!dados.pedidos.length && <p className="py-6 text-center text-sm text-grafite">Nenhum pedido nesta mesa ainda.</p>}
-              {temNomes && (
+              {corrigindo && (
+                <div className="mb-3">
+                  <p className="mb-2 rounded-xl bg-papel p-3 text-sm text-grafite">
+                    Diminua ou tire o item que foi errado. Para pôr o item certo, toque em <b>+ Pedido</b> embaixo.
+                  </p>
+                  {itensParaCorrigir.map((i) => (
+                    <div key={i.id} className="flex items-center gap-2 border-b border-pedra py-2 last:border-0">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-bold">{i.nome}{i.observacao ? <span className="font-normal text-grafite"> ({i.observacao})</span> : null}</p>
+                        <p className="text-xs text-grafite">
+                          {new Date(i.hora).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
+                          {i.cliente ? ` · ${i.cliente}` : ""} · {preco(i.preco * i.quantidade)}
+                        </p>
+                      </div>
+                      {mexendo === i.id ? (
+                        <Loader2 className="h-5 w-5 animate-spin" />
+                      ) : (
+                        <>
+                          <button onClick={() => mudarQuantidade(i, i.quantidade - 1)} disabled={mexendo !== null} className="btn-secundario h-10 w-10 p-0" aria-label={`Um ${i.nome} a menos`}><Minus className="h-4 w-4" /></button>
+                          <span className="w-6 text-center font-extrabold tabular-nums">{i.quantidade}</span>
+                          <button onClick={() => mudarQuantidade(i, 0)} disabled={mexendo !== null} className="h-10 w-10 text-estado-vermelho" aria-label={`Tirar ${i.nome}`}><Trash2 className="mx-auto h-5 w-5" /></button>
+                        </>
+                      )}
+                    </div>
+                  ))}
+                  {!itensParaCorrigir.length && <p className="py-4 text-center text-sm text-grafite">Nada para corrigir nesta conta.</p>}
+                </div>
+              )}
+              {!corrigindo && temNomes && (
                 <div className="mb-2 grid grid-cols-2 gap-1 rounded-xl bg-papel p-1 text-sm font-bold">
                   <button onClick={() => setPorPessoa(true)} className={`flex items-center justify-center gap-1 rounded-lg py-2 ${verPorPessoa ? "bg-white shadow-suave" : "text-grafite"}`}><Users className="h-4 w-4" /> Por pessoa</button>
                   <button onClick={() => setPorPessoa(false)} className={`rounded-lg py-2 ${!verPorPessoa ? "bg-white shadow-suave" : "text-grafite"}`}>Por pedido</button>
                 </div>
               )}
-              {verPorPessoa && partes.map((x) => (
+              {!corrigindo && verPorPessoa && partes.map((x) => (
                 <div key={x.nome ?? "__mesa"} className="mb-2 rounded-xl border border-pedra p-3">
                   <p className="flex items-baseline gap-2">
                     <span className="flex-1 text-base font-extrabold">{x.nome ?? "Mesa toda (sem nome)"}</span>
@@ -202,7 +262,7 @@ export function ContaMesa({
                   )}
                 </div>
               ))}
-              {!verPorPessoa && pedidosAbertos.map((p) => (
+              {!corrigindo && !verPorPessoa && pedidosAbertos.map((p) => (
                 <div key={p.id} className="border-b border-pedra py-3 last:border-0">
                   <p className="mb-1 flex text-xs font-semibold text-grafite">
                     {new Date(p.criado_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
