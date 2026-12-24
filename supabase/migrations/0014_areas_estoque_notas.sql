@@ -7,6 +7,8 @@
 --     mercadoria e contagem com diferença.
 --  3) Nota fiscal: configuração guardada só para o dono. A emissão fica desligada até o contador passar os dados.
 -- Tudo aqui só ACRESCENTA (colunas novas com padrão, tabelas novas). O que já existe continua igual.
+-- Roda tudo junto: se der erro em qualquer parte, nada fica pela metade.
+begin;
 
 -- ---------------------------------------------------------------------------
 -- 1) Cozinha por áreas
@@ -328,3 +330,5 @@ create policy nfce_config_dono on public.nfce_config for all to authenticated
 
 -- O dono/gerente escolhe a área da categoria (e o "imprime na cozinha", que a tela já mostrava).
 grant update (area_cozinha, imprimir_cozinha) on public.categories to authenticated;
+
+commit;
