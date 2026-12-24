@@ -8,6 +8,7 @@ import { calcularMetricas, calcularVendas, duracao, inicioPeriodo, type CallRow,
 import { preco } from "@/lib/format";
 import { recebidoPorMetodo } from "@/lib/caixa";
 import { GraficoHoras } from "@/components/painel/GraficoHoras";
+import { AvisoEstoque } from "@/components/painel/AvisoEstoque";
 
 export const metadata: Metadata = { title: "Painel do dono" };
 
@@ -66,6 +67,7 @@ export default async function DonoPage({ searchParams }: { searchParams: Promise
           ))}
         </nav>
       </div>
+      <AvisoEstoque />
 
       {comVendas && (
         <section className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">

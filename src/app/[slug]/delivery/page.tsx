@@ -85,7 +85,7 @@ export default async function DeliveryPage({ params }: P) {
   };
   const dados = JSON.stringify({ loja, cardapio }).replace(/</g, "\\u003c");
   const logo = logoDe(tenant);
-  const corpo = CORPO.replace("__LOGO__", logo ? `<img src="${esc(logo)}" alt="" class="logo" width="88" height="88">` : "");
+  const corpo = CORPO.replace("__PRIVACIDADE__", `/${tenant.slug}/privacidade`).replace("__LOGO__", logo ? `<img src="${esc(logo)}" alt="" class="logo" width="88" height="88">` : "");
   const estilo = { ...(cor(tenant.cor_primaria) ? { "--verm": cor(tenant.cor_primaria) } : {}), ...(cor(tenant.cor_secundaria) ? { "--amar": cor(tenant.cor_secundaria) } : {}) } as CSSProperties;
 
   return (
@@ -159,6 +159,7 @@ const CORPO = `<header class="topo">
       <a class="enviar" id="enviar" href="#" target="_blank" rel="noopener">Enviar pedido no WhatsApp</a>
       <p class="nota" id="nota-num"></p>
       <p class="nota" id="nota-sistema" hidden></p>
+      <p class="nota">Seu nome e endereço servem só para preparar e entregar este pedido. <a href="__PRIVACIDADE__" target="_blank" rel="noopener">Como cuidamos dos seus dados</a></p>
     </form>
   </div>
 </div>

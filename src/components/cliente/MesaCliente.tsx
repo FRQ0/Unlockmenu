@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Bell, BookOpen, Receipt, Footprints, Check, Star, Loader2 } from "lucide-react";
+import { Bell, BookOpen, Receipt, Footprints, Check, Star, Loader2, Play, ListChecks } from "lucide-react";
+import { ContaNoCelular } from "./ContaNoCelular";
 import { IconeInstagram, LogoCasa } from "./TenantTema";
 
 type Estado =
@@ -14,6 +15,7 @@ type Estado =
 type Props = {
   tenant: { nome: string; slug: string; logo_url: string | null; instagram: string | null; google_review_url: string | null };
   mesa: { nome: string; token: string };
+  temReels?: boolean;
 };
 
 const chave = (token: string) => `chamado:${token}`;
@@ -32,7 +34,8 @@ function salvar(token: string, v: { id: string; tipo: string } | null) {
   } catch {}
 }
 
-export function MesaCliente({ tenant, mesa }: Props) {
+export function MesaCliente({ tenant, mesa, temReels = false }: Props) {
+  const [verConta, setVerConta] = useState(false);
   const [estado, setEstado] = useState<Estado>({ fase: "livre" });
   const [erro, setErro] = useState<string | null>(null);
   const [avaliar, setAvaliar] = useState(false);
@@ -207,7 +210,18 @@ export function MesaCliente({ tenant, mesa }: Props) {
           </span>
           <span className="text-sm font-bold">Pedir a conta</span>
         </button>
+        {temReels && (
+          <Link href={`/${tenant.slug}/m/${mesa.token}/cardapio?reels=1`} className="card flex flex-col items-start gap-3 p-4 transition active:scale-[.98]">
+            <span className="rounded-xl bg-marca/15 p-2 text-carvao"><Play className="h-5 w-5" /></span>
+            <span className="text-sm font-bold">Reels dos pratos</span>
+          </Link>
+        )}
+        <button onClick={() => setVerConta(true)} className={`card flex flex-col items-start gap-3 p-4 text-left transition active:scale-[.98] ${temReels ? "" : "col-span-2"}`}>
+          <span className="rounded-xl bg-marca/15 p-2 text-carvao"><ListChecks className="h-5 w-5" /></span>
+          <span className="text-sm font-bold">Ver minha conta</span>
+        </button>
       </section>
+      {verConta && <ContaNoCelular slug={tenant.slug} token={mesa.token} onFechar={() => setVerConta(false)} />}
 
       {avaliar && tenant.google_review_url && (
         <section className="card mt-4 p-5 text-center">
@@ -229,12 +243,13 @@ export function MesaCliente({ tenant, mesa }: Props) {
         </section>
       )}
 
-      <footer className="mt-auto pt-10 text-center">
+      <footer className="mt-auto flex flex-col items-center gap-2 pt-10 text-center">
         {tenant.instagram && (
           <a href={`https://instagram.com/${tenant.instagram}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-xs font-semibold text-grafite">
             <IconeInstagram /> @{tenant.instagram}
           </a>
         )}
+        <Link href={`/${tenant.slug}/privacidade`} className="text-[11px] text-grafite underline">Privacidade</Link>
       </footer>
     </main>
   );

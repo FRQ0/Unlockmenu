@@ -123,6 +123,13 @@ export const cardapioPublico = cache(async (t: TenantPublico) => {
   return { categorias, produtos };
 });
 
+/** Tem prato com vídeo? (para mostrar o botão Reels na tela da mesa sem carregar o cardápio) */
+export const temReelsPublico = cache(async (t: TenantPublico): Promise<boolean> => {
+  if (!t.recursos.reels) return false;
+  const { data } = await adminClient().from("products").select("id").eq("tenant_id", t.id).eq("disponivel", true).not("video_url", "is", null).limit(1);
+  return !!data?.length;
+});
+
 export async function registrarEvento(tenantId: string, tipo: string, extra: { table_id?: string | null; product_id?: string | null } = {}) {
   await adminClient().from("events").insert({ tenant_id: tenantId, tipo, table_id: extra.table_id ?? null, product_id: extra.product_id ?? null });
 }

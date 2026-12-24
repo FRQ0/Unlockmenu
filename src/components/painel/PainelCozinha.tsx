@@ -5,9 +5,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ChefHat, CircleHelp, Printer, Volume2, Wifi, WifiOff, X } from "lucide-react";
 import { autenticarRealtime, realtimeClient } from "@/lib/supabase/browser";
 import { acompanharSom, audioPronto, liberarAudio, somFoiAtivadoAntes, tocar } from "./som";
-import { EVENTO_CONFIG, EVENTO_IMPRESSO, EVENTO_IMPRIMIR, LIGADA, PAPEL, type Job } from "./ImpressoraAutomatica";
+import { AREA, EVENTO_CONFIG, EVENTO_IMPRESSO, EVENTO_IMPRIMIR, EXTRAS, LIGADA, PAPEL, type Job } from "./ImpressoraAutomatica";
+import { AvisoEstoque } from "./AvisoEstoque";
 
-type Item = { nome: string; quantidade: number; preco: number; observacao: string | null; cliente?: string | null; cozinha?: boolean };
+type Item = { nome: string; quantidade: number; preco: number; observacao: string | null; cliente?: string | null; cozinha?: boolean; area?: string };
 /** Só o que a cozinha prepara: bebidas de categorias marcadas "não imprimir" ficam de fora. */
 const daCozinha = (p: Pedido): Pedido => ({ ...p, itens: p.itens.filter((i) => i.cozinha !== false) });
 type Pedido = { id: string; table_id: string; mesa: string; status: "novo" | "preparando" | "pronto" | "entregue" | "cancelado"; total: number; observacao: string | null; criado_em: string; garcom: string | null; itens: Item[] };
@@ -25,7 +26,7 @@ function gravar(k: string, v: string) {
   } catch {}
 }
 
-export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial, comFichas = false }: { tenantId: string; nomeEstabelecimento: string; inicial: Pedido[]; comFichas?: boolean }) {
+export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial, comFichas = false, areas = [] }: { tenantId: string; nomeEstabelecimento: string; inicial: Pedido[]; comFichas?: boolean; areas?: string[] }) {
   const [pedidos, setPedidos] = useState<Pedido[]>(inicial);
   const [online, setOnline] = useState(true);
   const [somOn, setSomOn] = useState(false);
@@ -37,12 +38,18 @@ export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial, comFicha
   const [ultimaImpressao, setUltimaImpressao] = useState<string | null>(null);
   const [impressas, setImpressas] = useState(0);
   const [escondida, setEscondida] = useState(false);
+  // área deste aparelho: vazio = tudo; com área, imprime e mostra só ela (um computador/impressora por área)
+  const [area, setArea] = useState("");
+  const [extras, setExtras] = useState(true);
 
   useEffect(() => {
     setSomJaUsado(somFoiAtivadoAntes());
     const parar = acompanharSom(setSomOn);
     setPapel(ler(PAPEL) === "58" ? 58 : 80);
     setAutoPrint(ler(LIGADA) === "1");
+    const q = new URLSearchParams(window.location.search).get("area");
+    setArea(q !== null ? q.trim().slice(0, 20) : (ler(AREA) ?? ""));
+    setExtras(ler(EXTRAS) !== "0");
     // quem imprime é a ImpressoraAutomatica (em todas as telas); aqui só mostra a hora
     const saiu = (e: Event) => {
       setUltimaImpressao(new Date((e as CustomEvent<string>).detail).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }));
@@ -109,7 +116,15 @@ export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial, comFicha
     };
   }, [tenantId, recarregar]);
 
-  const daLista = pedidos.map(daCozinha).filter((p) => p.itens.length);
+  const daLista = pedidos
+    .map(daCozinha)
+    .map((p) => (area ? { ...p, itens: p.itens.filter((i) => (i.area ?? "Cozinha") === area) } : p))
+    .filter((p) => p.itens.length);
+  const escolherArea = (a: string) => {
+    setArea(a);
+    gravar(AREA, a);
+    window.dispatchEvent(new Event(EVENTO_CONFIG));
+  };
 
   return (
     <main className="p-3 lg:p-6">
@@ -135,6 +150,21 @@ export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial, comFicha
           <button onClick={() => setGuia(true)} className="btn-secundario"><CircleHelp className="h-4 w-4" /> Impressora</button>
         </div>
       </div>
+      {areas.length > 1 && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+          <span className="font-semibold">Este aparelho imprime:</span>
+          {["", ...areas].map((a) => (
+            <button key={a || "tudo"} onClick={() => escolherArea(a)} className={`rounded-full px-3 py-1.5 font-bold ${area === a ? "bg-carvao text-papel" : "bg-papel"}`}>{a || "Tudo"}</button>
+          ))}
+          {area && (
+            <label className="ml-1 flex items-center gap-1.5 text-xs font-semibold text-grafite">
+              <input type="checkbox" checked={extras} onChange={(e) => { setExtras(e.target.checked); gravar(EXTRAS, e.target.checked ? "1" : "0"); window.dispatchEvent(new Event(EVENTO_CONFIG)); }} />
+              também as contas{comFichas ? " e fichas" : ""} (marque em um só)
+            </label>
+          )}
+        </div>
+      )}
+      <AvisoEstoque />
       {autoPrint && (
         <p className="mt-3 rounded-xl bg-estado-verde/10 p-3 text-sm font-semibold text-estado-verde">
           Impressão automática ligada{comFichas ? " (pedidos, fichas e contas)" : " (pedidos e contas)"}{ultimaImpressao ? ` · última às ${ultimaImpressao} (${impressas} hoje)` : " · aguardando o próximo pedido"}. Imprime em qualquer tela do sistema neste computador (Salão, Caixa...). Só não minimize o Chrome.
@@ -147,7 +177,7 @@ export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial, comFicha
       )}
       
       {/* a cozinha só pega a notinha impressa: sem "começar"/"pronto", só a lista para reimprimir */}
-      <h2 className="mt-5 mb-2 text-sm font-bold uppercase tracking-wider text-grafite">Pedidos de hoje ({daLista.length})</h2>
+      <h2 className="mt-5 mb-2 text-sm font-bold uppercase tracking-wider text-grafite">Pedidos de hoje{area ? ` · ${area}` : ""} ({daLista.length})</h2>
       <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {[...daLista].reverse().map((p) => (
           <li key={p.id} className="card overflow-hidden">
@@ -169,7 +199,7 @@ export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial, comFicha
               {p.observacao && <li className="rounded-lg bg-areia/20 px-2 py-1 text-sm font-semibold">Obs.: {p.observacao}</li>}
             </ul>
             <div className="border-t border-pedra p-3">
-              <button onClick={() => imprimir(p)} className="btn-secundario w-full"><Printer className="h-5 w-5" /> Imprimir de novo</button>
+              <button onClick={() => imprimir({ ...p, area: area || undefined })} className="btn-secundario w-full"><Printer className="h-5 w-5" /> Imprimir de novo</button>
             </div>
           </li>
         ))}
@@ -212,6 +242,18 @@ export function PainelCozinha({ tenantId, nomeEstabelecimento, inicial, comFicha
                   <li>Abra o Chrome por esse atalho, entre nesta tela e marque <strong>Imprimir automático</strong>. Cada pedido novo sai sozinho, sem perguntar.</li>
                 </ol>
               </section>
+              {areas.length > 1 && (
+                <section className="rounded-xl bg-papel p-4">
+                  <p className="font-bold">Uma impressora por área (ex.: espetos, porções e bebidas)</p>
+                  <p className="text-grafite">Pode ser um computador para cada área ou um computador só com várias impressoras. Em cada um, baixe o instalador da área e dê dois cliques. Ele cria um atalho só daquela área e pede para você escolher a impressora dela uma vez.</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {areas.map((a) => (
+                      <a key={a} href={`/api/app/cozinha/instalador?area=${encodeURIComponent(a)}`} download className="rounded-xl bg-carvao px-3 py-2 text-xs font-bold text-white">Instalador: {a}</a>
+                    ))}
+                  </div>
+                  <p className="mt-1 text-xs text-grafite">Use isso ou o instalador de cima, não os dois no mesmo computador. As contas{comFichas ? " e fichas" : ""} saem na área que estiver com &quot;também as contas&quot; marcado.</p>
+                </section>
+              )}
               <section className="rounded-xl bg-papel p-4">
                 <p className="font-bold">Opção 3 · Celular/tablet Android + impressora Bluetooth</p>
                 <ol className="mt-1 list-decimal space-y-1 pl-5 text-grafite">

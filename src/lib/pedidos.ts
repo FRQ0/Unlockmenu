@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 export type PedidoStatus = "novo" | "preparando" | "pronto" | "entregue" | "cancelado";
 /** cozinha: false quando a categoria do produto não sai na impressora da cozinha (ex.: cerveja). */
-export type PedidoItem = { id?: string; nome: string; quantidade: number; preco: number; observacao: string | null; cliente: string | null; cozinha?: boolean };
+export type PedidoItem = { id?: string; nome: string; quantidade: number; preco: number; observacao: string | null; cliente: string | null; cozinha?: boolean; area?: string };
 export type Pedido = {
   id: string;
   table_id: string;
@@ -23,7 +23,7 @@ type Linha = {
   tables: { nome: string } | null; order_items: { id: string; product_id: string | null; nome: string; quantidade: number; preco: number | string; observacao: string | null; cliente: string | null }[];
 };
 
-function montar(l: Linha, nomes: Map<string, string>, semCozinha?: Set<string>, donos?: Set<string>): Pedido {
+function montar(l: Linha, nomes: Map<string, string>, semCozinha?: Set<string>, donos?: Set<string>, areas?: Map<string, string>): Pedido {
   // pedido lançado pelo dono ou gerente imprime tudo (até cerveja); o dos garçons não imprime bebida
   const doDono = !!(l.criado_por && donos?.has(l.criado_por));
   return {
@@ -35,7 +35,7 @@ function montar(l: Linha, nomes: Map<string, string>, semCozinha?: Set<string>, 
     observacao: l.observacao,
     criado_em: l.criado_em,
     garcom: l.criado_por ? (nomes.get(l.criado_por)?.split(" ")[0] ?? null) : null,
-    itens: (l.order_items ?? []).map((i) => ({ id: i.id, nome: i.nome, quantidade: i.quantidade, preco: Number(i.preco), observacao: i.observacao, cliente: i.cliente ?? null, ...(semCozinha ? { cozinha: doDono || !(i.product_id && semCozinha.has(i.product_id)) } : {}) })),
+    itens: (l.order_items ?? []).map((i) => ({ id: i.id, nome: i.nome, quantidade: i.quantidade, preco: Number(i.preco), observacao: i.observacao, cliente: i.cliente ?? null, ...(semCozinha ? { cozinha: doDono || !(i.product_id && semCozinha.has(i.product_id)) } : {}), ...(areas ? { area: (i.product_id && areas.get(i.product_id)) || AREA_PADRAO } : {}) })),
   };
 }
 
@@ -45,14 +45,30 @@ export const ehCategoriaDeBebida = (nome: string) => BEBIDA.test(nome.toLowerCas
 
 /** Produtos que não imprimem na cozinha quando o garçom lança: categoria marcada "não imprimir" ou categoria de bebida. */
 export async function produtosSemCozinha(supabase: SupabaseClient, tenantId: string): Promise<Set<string>> {
-  const { data } = await supabase.from("products").select("id,categories!inner(nome,imprimir_cozinha)").eq("tenant_id", tenantId);
+  const { data } = await supabase.from("products").select("id,categories!inner(nome,imprimir_cozinha,area_cozinha)").eq("tenant_id", tenantId);
+  type Cat = { nome: string; imprimir_cozinha: boolean | null; area_cozinha: string | null };
   return new Set(
-    ((data ?? []) as unknown as { id: string; categories: { nome: string; imprimir_cozinha: boolean | null } | { nome: string; imprimir_cozinha: boolean | null }[] }[])
+    ((data ?? []) as unknown as { id: string; categories: Cat | Cat[] }[])
       .filter((p) => {
         const c = Array.isArray(p.categories) ? p.categories[0] : p.categories;
-        return !!c && (c.imprimir_cozinha === false || ehCategoriaDeBebida(c.nome));
+        // categoria com área escolhida (ex.: Bebidas) imprime na sua área; o nome de bebida só vale quando não tem área
+        return !!c && (c.imprimir_cozinha === false || (!c.area_cozinha?.trim() && ehCategoriaDeBebida(c.nome)));
       })
       .map((p) => p.id),
+  );
+}
+
+/** Área da cozinha quando a categoria não diz nenhuma. */
+export const AREA_PADRAO = "Cozinha";
+
+/** Área da cozinha de cada produto (vem da categoria): cada tela da cozinha imprime só a sua. */
+export async function areasDosProdutos(supabase: SupabaseClient, tenantId: string): Promise<Map<string, string>> {
+  const { data } = await supabase.from("products").select("id,categories(area_cozinha)").eq("tenant_id", tenantId);
+  return new Map(
+    ((data ?? []) as unknown as { id: string; categories: { area_cozinha: string | null } | { area_cozinha: string | null }[] | null }[]).map((p) => {
+      const c = Array.isArray(p.categories) ? p.categories[0] : p.categories;
+      return [p.id, c?.area_cozinha?.trim() || AREA_PADRAO];
+    }),
   );
 }
 
@@ -70,25 +86,27 @@ export async function donosDaCasa(supabase: SupabaseClient, tenantId: string): P
 /** Pedidos em andamento (cozinha e garçom). Lido com o cliente do usuário: o RLS isola o estabelecimento. */
 export async function pedidosAtivos(supabase: SupabaseClient, tenantId: string): Promise<Pedido[]> {
   const desde = new Date(Date.now() - 12 * 3600_000).toISOString();
-  const [{ data }, nomes, semCozinha, donos] = await Promise.all([
+  const [{ data }, nomes, semCozinha, donos, areas] = await Promise.all([
     supabase.from("orders").select(COLS).eq("tenant_id", tenantId).in("status", ["novo", "preparando", "pronto"]).is("pago_em", null).gte("criado_em", desde).order("criado_em"),
     nomesEquipe(supabase, tenantId),
     produtosSemCozinha(supabase, tenantId),
     donosDaCasa(supabase, tenantId),
+    areasDosProdutos(supabase, tenantId),
   ]);
-  return ((data ?? []) as unknown as Linha[]).map((l) => montar(l, nomes, semCozinha, donos));
+  return ((data ?? []) as unknown as Linha[]).map((l) => montar(l, nomes, semCozinha, donos, areas));
 }
 
 /** Pedidos escolhidos (fila da impressora), com cada item marcado se sai ou não na cozinha. */
 export async function pedidosPorIds(supabase: SupabaseClient, tenantId: string, ids: string[]): Promise<Pedido[]> {
   if (!ids.length) return [];
-  const [{ data }, nomes, semCozinha, donos] = await Promise.all([
+  const [{ data }, nomes, semCozinha, donos, areas] = await Promise.all([
     supabase.from("orders").select(COLS).eq("tenant_id", tenantId).in("id", ids).order("criado_em"),
     nomesEquipe(supabase, tenantId),
     produtosSemCozinha(supabase, tenantId),
     donosDaCasa(supabase, tenantId),
+    areasDosProdutos(supabase, tenantId),
   ]);
-  return ((data ?? []) as unknown as Linha[]).map((l) => montar(l, nomes, semCozinha, donos));
+  return ((data ?? []) as unknown as Linha[]).map((l) => montar(l, nomes, semCozinha, donos, areas));
 }
 
 /** Conta aberta da mesa: todos os pedidos da sessão atual. */

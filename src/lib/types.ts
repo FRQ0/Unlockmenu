@@ -44,7 +44,7 @@ export type Membership = {
 };
 
 export type Mesa = { id: string; tenant_id: string; nome: string; token_publico: string; area: string | null; ordem: number; ativa: boolean };
-export type Categoria = { id: string; tenant_id: string; nome: string; ordem: number; ativa: boolean; imprimir_cozinha?: boolean };
+export type Categoria = { id: string; tenant_id: string; nome: string; ordem: number; ativa: boolean; imprimir_cozinha?: boolean; area_cozinha?: string | null };
 export type Produto = {
   id: string;
   tenant_id: string;

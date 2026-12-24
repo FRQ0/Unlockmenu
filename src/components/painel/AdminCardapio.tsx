@@ -74,6 +74,17 @@ export function AdminCardapio({ categoriasIniciais, produtosIniciais, recursos, 
       setCategorias((cs) => cs.map((x) => (x.id === c.id ? n : x)));
     });
 
+  // área da cozinha: cada computador/tela da cozinha imprime só a sua área (ex.: Espetos, Porções, Bebidas)
+  const mudarArea = (c: Categoria) =>
+    tentar(async () => {
+      const r = prompt("De qual área da cozinha é esta categoria? (ex.: Espetos, Porções, Bebidas)\nDeixe vazio para Cozinha.", c.area_cozinha ?? "");
+      if (r === null) return;
+      const area = r.trim().slice(0, 20);
+      if ((area || null) === (c.area_cozinha ?? null)) return;
+      const n = await api<Categoria>(`/api/app/categorias/${c.id}`, "PATCH", { area_cozinha: area || null });
+      setCategorias((cs) => cs.map((x) => (x.id === c.id ? n : x)));
+    });
+
   const alternarCategoria = (c: Categoria) =>
     tentar(async () => {
       const n = await api<Categoria>(`/api/app/categorias/${c.id}`, "PATCH", { ativa: !c.ativa });
@@ -163,6 +174,7 @@ export function AdminCardapio({ categoriasIniciais, produtosIniciais, recursos, 
                         >
                           {c.imprimir_cozinha === false ? <Printer className="h-4 w-4" /> : <PrinterCheck className="h-4 w-4" />}
                         </button>
+                        <button onClick={() => mudarArea(c)} className="max-w-[5.5rem] truncate rounded-lg bg-papel px-1.5 py-1 text-[10px] font-bold uppercase text-grafite" title="Área da cozinha (toque para trocar)">{c.area_cozinha || "Cozinha"}</button>
                         <button onClick={() => alternarCategoria(c)} className="px-1 text-[10px] font-bold uppercase text-grafite">{c.ativa ? "Ocultar" : "Mostrar"}</button>
                         <button onClick={() => apagarCategoria(c)} className="flex h-10 w-9 shrink-0 items-center justify-center text-estado-vermelho" aria-label="Apagar"><Trash2 className="h-4 w-4" /></button>
                       </div>
@@ -175,6 +187,7 @@ export function AdminCardapio({ categoriasIniciais, produtosIniciais, recursos, 
           <p className="mt-2 flex items-center gap-1.5 text-xs text-grafite">
             <PrinterCheck className="h-3.5 w-3.5 text-estado-verde" /> sai na impressora da cozinha · <Printer className="h-3.5 w-3.5 text-grafite/40" /> não sai (toque para trocar)
           </p>
+          <p className="mt-1 text-xs text-grafite">O nome cinza (ex.: Cozinha) é a área da cozinha. Com uma área por impressora, cada uma imprime só o que é dela.</p>
           <form onSubmit={(e) => { e.preventDefault(); criarCategoria(); }} className="mt-3 flex gap-2">
             <input value={novaCat} onChange={(e) => setNovaCat(e.target.value)} maxLength={40} placeholder="Nova categoria" className="campo" />
             <button className="btn-secundario px-3" aria-label="Adicionar categoria"><Plus className="h-4 w-4" /></button>

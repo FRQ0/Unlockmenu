@@ -11,7 +11,7 @@ const preco = z.coerce.number().min(0).max(99999.99).transform((n) => Math.round
 export const uuid = z.string().uuid();
 
 export const categoriaCriar = z.object({ nome: texto(1, 40) }).strict();
-export const categoriaEditar = z.object({ nome: texto(1, 40).optional(), ativa: z.boolean().optional(), imprimir_cozinha: z.boolean().optional() }).strict();
+export const categoriaEditar = z.object({ nome: texto(1, 40).optional(), ativa: z.boolean().optional(), imprimir_cozinha: z.boolean().optional(), area_cozinha: z.string().trim().max(20).nullable().optional().transform((v) => (v ? v : v === undefined ? undefined : null)) }).strict();
 
 export const TAGS = ["vegano", "vegetariano", "sem_gluten", "sem_lactose", "picante"] as const;
 
@@ -33,6 +33,34 @@ export const produtoBase = z
   .strict();
 export const produtoCriar = produtoBase.partial().required({ nome: true, preco: true }).strict();
 export const produtoEditar = produtoBase.partial().strict();
+
+const qtdEstoque = z.number().min(0).max(999999);
+export const estoqueSalvar = z
+  .object({
+    id: uuid.nullable().optional(),
+    nome: texto(2, 60),
+    unidade: z.string().trim().min(1).max(12).default("un"),
+    minimo: qtdEstoque.default(0),
+    saldo_inicial: qtdEstoque.optional(),
+    receita: z.array(z.object({ product_id: uuid, quantidade: z.number().positive().max(1000) }).strict()).max(100).optional(),
+  })
+  .strict();
+export const estoqueMov = z.object({ tipo: z.enum(["entrada", "perda", "contagem"]), qtd: qtdEstoque, obs: z.string().trim().max(120).optional() }).strict();
+
+export const nfceConfig = z
+  .object({
+    cnpj: z.string().regex(/^[0-9]{14}$/, "CNPJ com 14 números.").nullable(),
+    inscricao_estadual: z.string().trim().max(20).nullable(),
+    razao_social: z.string().trim().max(120).nullable(),
+    regime: z.enum(["simples", "simples_excesso", "normal", "mei"]).nullable(),
+    serie: z.number().int().min(1).max(999).nullable(),
+    proximo_numero: z.number().int().min(1).max(999999999).nullable(),
+    csc_id: z.string().regex(/^[0-9]{1,6}$/, "ID do CSC só com números.").nullable(),
+    /** vazio = mantém o que já está guardado */
+    csc: z.string().trim().min(16).max(36).optional(),
+    ambiente: z.enum(["homologacao", "producao"]),
+  })
+  .strict();
 
 export const reordenar = z.object({ ids: z.array(uuid).min(1).max(500) }).strict();
 

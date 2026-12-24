@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { after } from "next/server";
-import { mesaPublica, registrarEvento, registrarPresenca, tenantPublico } from "@/lib/public-data";
+import { mesaPublica, registrarEvento, registrarPresenca, temReelsPublico, tenantPublico } from "@/lib/public-data";
 import { Indisponivel, TenantTema } from "@/components/cliente/TenantTema";
 import { MesaCliente } from "@/components/cliente/MesaCliente";
 
@@ -22,7 +22,7 @@ export default async function MesaPage({ params }: P) {
   const tenant = await tenantPublico(slug);
   if (!tenant) notFound();
   if (!tenant.ativo) return <Indisponivel nome={tenant.nome} />;
-  const mesa = await mesaPublica(tenant.id, token);
+  const [mesa, temReels] = await Promise.all([mesaPublica(tenant.id, token), temReelsPublico(tenant)]);
   if (!mesa) notFound();
 
   // grava depois de enviar a página: o cliente não espera por isso
@@ -33,6 +33,7 @@ export default async function MesaPage({ params }: P) {
       <MesaCliente
         tenant={{ nome: tenant.nome, slug: tenant.slug, logo_url: tenant.logo_url, instagram: tenant.instagram, google_review_url: tenant.google_review_url }}
         mesa={{ nome: mesa.nome, token: mesa.token }}
+        temReels={temReels}
       />
     </TenantTema>
   );

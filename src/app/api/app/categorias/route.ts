@@ -11,7 +11,7 @@ export const POST = staffRoute(PODE_GERIR, async ({ supabase, tenant }, req) => 
   const { data, error } = await supabase
     .from("categories")
     .insert({ ...body, tenant_id: tenant.id, ordem: count ?? 0 })
-    .select("id,tenant_id,nome,ordem,ativa,imprimir_cozinha")
+    .select("id,tenant_id,nome,ordem,ativa,imprimir_cozinha,area_cozinha")
     .single();
   if (error) throw fromDbError(error);
   return json(data, 201);

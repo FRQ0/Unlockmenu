@@ -107,6 +107,12 @@ export function ContaMesa({
 
   const [imprimindoNota, setImprimindoNota] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  // aviso de "deu certo" some sozinho depois de uns segundos
+  useEffect(() => {
+    if (!aviso) return;
+    const t = setTimeout(() => setAviso(null), 6000);
+    return () => clearTimeout(t);
+  }, [aviso]);
   /** manda a notinha (da mesa toda ou de uma pessoa) para a impressora da Cozinha */
   async function imprimirNota(cliente: string | null) {
     const k = cliente ?? "__mesa";

@@ -25,6 +25,17 @@ export function Cardapio({ tenant, mesa, categorias, produtos }: Props) {
 
   useEffect(() => enviarEvento(tenant.slug, mesa?.token ?? null, "view_cardapio"), [tenant.slug, mesa?.token]);
 
+  // Reels à mostra: botão no topo e ?reels=1 (vindo da tela da mesa) já abre os pratos em vídeo
+  const comVideo = useMemo(() => produtos.filter((p) => p.disponivel && p.video_url), [produtos]);
+  const abrirReels = () => {
+    const lista = [...comVideo, ...produtos.filter((p) => p.disponivel && !p.video_url && (p.foto_url || p.poster_url))];
+    if (lista.length) setReels({ lista, inicio: 0 });
+  };
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("reels") === "1") abrirReels();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const temDestaque = produtos.some((p) => p.destaque);
   const lista = useMemo(() => {
     const q = busca.trim().toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "");
@@ -66,6 +77,11 @@ export function Cardapio({ tenant, mesa, categorias, produtos }: Props) {
               Cardápio{mesa ? ` · ${mesa.nome}` : ""} · {produtos.length} itens
             </p>
           </div>
+          {comVideo.length > 0 && (
+            <button onClick={abrirReels} className="flex shrink-0 items-center gap-1.5 rounded-full bg-marca px-4 py-2 text-sm font-bold text-marca-texto shadow-suave">
+              <Play className="h-4 w-4 fill-current" /> Reels
+            </button>
+          )}
         </div>
         <label className="relative mt-3 block">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-grafite" />

@@ -10,5 +10,6 @@ export const metadata: Metadata = { title: "Cozinha" };
 export default async function CozinhaPage() {
   const { supabase, tenant } = await staffPage();
   if (!tenantHas(tenant, "pedidos")) redirect("/app/garcom");
-  return <PainelCozinha tenantId={tenant.id} nomeEstabelecimento={tenant.nome} inicial={await pedidosAtivos(supabase, tenant.id)} comFichas={tenantHas(tenant, "fichas")} />;
+  const [inicial, { data: areas }] = await Promise.all([pedidosAtivos(supabase, tenant.id), supabase.rpc("areas_cozinha", { p_tenant: tenant.id })]);
+  return <PainelCozinha tenantId={tenant.id} nomeEstabelecimento={tenant.nome} inicial={inicial} comFichas={tenantHas(tenant, "fichas")} areas={(areas as string[] | null) ?? []} />;
 }

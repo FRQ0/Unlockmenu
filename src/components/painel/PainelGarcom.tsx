@@ -9,6 +9,7 @@ import { Cronometro } from "./Cronometro";
 import { acompanharSom, audioPronto, liberarAudio, somFoiAtivadoAntes, tocar } from "./som";
 import { Comanda, type CategoriaComanda, type ProdutoComanda } from "./Comanda";
 import { ContaMesa } from "./ContaMesa";
+import { AvisoEstoque } from "./AvisoEstoque";
 
 type Mesa = { id: string; nome: string; area: string | null; ocupada: boolean };
 type Chamado = { id: string; table_id: string; tipo: "garcom" | "conta"; status: "aberto" | "a_caminho"; criado_em: string; aceito_nome: string | null };
@@ -298,6 +299,7 @@ export function PainelGarcom({ tenantId, inicial, recursos, alertaMinutos, geren
         </p>
       )}
       {aviso && <p role="alert" className="mt-4 rounded-2xl bg-estado-vermelho/10 p-4 text-sm font-semibold text-estado-vermelho">{aviso}</p>}
+      {cardapio && <AvisoEstoque />}
 
       {recursos.setores && areas.length > 0 && (
         <div className="no-scrollbar mt-4 flex gap-2 overflow-x-auto">

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { modoLeveAtual, salvarModoLeve } from "@/lib/modoLeve";
-import { BellRing, ChartColumn, ChefHat, Feather, LogOut, Ticket, Menu, Settings, UtensilsCrossed, X } from "lucide-react";
+import { BellRing, ChartColumn, ChefHat, Feather, FileText, LogOut, Package, Ticket, Menu, Settings, UtensilsCrossed, X } from "lucide-react";
 import { LogoMarca } from "@/components/ui/Marca";
 import { tenantHas, type TenantPlano } from "@/lib/plans";
 import type { Papel } from "@/lib/types";
@@ -30,6 +30,8 @@ export function PainelNav({ tenant, papel, nome, outros }: Props) {
     { href: papel === "cozinha" ? "/app/fichas" : "/app/caixa", nome: "Fichas", icone: Ticket, mostra: tenantHas(tenant, "fichas"), tambem: ["/app/caixa", "/app/fichas"] },
     { href: "/app/dono", nome: "Painel do dono", icone: ChartColumn, mostra: gere && tenantHas(tenant, "painel_dono_basico") },
     { href: "/app/cardapio", nome: "Cardápio", icone: UtensilsCrossed, mostra: gere },
+    { href: "/app/estoque", nome: "Estoque", icone: Package, mostra: gere },
+    { href: "/app/notas", nome: "Notas fiscais", icone: FileText, mostra: papel === "dono" },
     // o que se mexe pouco (mesas, equipe, dados da casa) fica dentro de Ajustes
     { href: "/app/ajustes", nome: "Ajustes", icone: Settings, mostra: gere, tambem: ["/app/mesas", "/app/equipe", "/app/config"] },
   ].filter((i) => i.mostra);

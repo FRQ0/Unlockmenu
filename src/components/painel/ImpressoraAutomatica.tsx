@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 type Item = { nome: string; quantidade: number; observacao: string | null; cliente?: string | null };
-export type PedidoJob = { tipo?: undefined; mesa: string; criado_em: string; garcom: string | null; observacao: string | null; itens: Item[] };
+export type PedidoJob = { tipo?: undefined; area?: string; mesa: string; criado_em: string; garcom: string | null; observacao: string | null; itens: Item[] };
 type FichaJob = { tipo: "ficha"; codigo: string; nome: string; criado_em: string; qr: string; n: number; de: number };
 type ContaJob = {
   tipo: "conta"; estabelecimento: string; mesa: string; cliente: string | null;
@@ -17,6 +17,10 @@ export type Job = PedidoJob | FichaJob | ContaJob;
 
 export const LIGADA = "cozinha_autoprint";
 export const PAPEL = "cozinha_papel";
+/** Área da cozinha deste aparelho (ex.: Espetos). Vazio = imprime tudo. */
+export const AREA = "cozinha_area";
+/** Com área: este aparelho também imprime as fichas do caixa e as notinhas de conta. */
+export const EXTRAS = "cozinha_extras";
 /** Outras telas pedem impressão (reimprimir, teste) disparando este evento com o Job. */
 export const EVENTO_IMPRIMIR = "qz:imprimir";
 /** Ligou/desligou a impressão automática ou trocou o papel. */
@@ -35,13 +39,27 @@ const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", curren
 
 export function ImpressoraAutomatica({ nomeEstabelecimento }: { nomeEstabelecimento: string }) {
   const [ligada, setLigada] = useState(false);
+  const [area, setArea] = useState("");
+  const [extras, setExtras] = useState(true);
   const [papel, setPapel] = useState<58 | 80>(80);
   const [imprimindo, setImprimindo] = useState<Job | null>(null);
   const fila = useRef<Job[]>([]);
 
   useEffect(() => {
+    // atalho do computador pode abrir já com a área: ...?area=Espetos (um atalho por impressora)
+    try {
+      const q = new URLSearchParams(window.location.search);
+      const a = q.get("area");
+      if (a !== null) {
+        localStorage.setItem(AREA, a.trim().slice(0, 20));
+        if (q.get("extras") !== null) localStorage.setItem(EXTRAS, q.get("extras") === "1" ? "1" : "0");
+        if (q.get("imprimir") === "1") localStorage.setItem(LIGADA, "1");
+      }
+    } catch {}
     const config = () => {
       setLigada(ler(LIGADA) === "1");
+      setArea(ler(AREA) ?? "");
+      setExtras(ler(EXTRAS) !== "0");
       setPapel(ler(PAPEL) === "58" ? 58 : 80);
     };
     config();
@@ -93,14 +111,15 @@ export function ImpressoraAutomatica({ nomeEstabelecimento }: { nomeEstabelecime
       try {
         // a janela que está sendo usada pega na hora; as outras esperam um pouco
         const atraso = document.hasFocus() ? 0 : 8;
-        const r = await fetch(`/api/app/impressora?atraso=${atraso}`, { method: "POST", cache: "no-store" });
+        const q = area ? `&area=${encodeURIComponent(area)}&extras=${extras ? 1 : 0}` : "";
+        const r = await fetch(`/api/app/impressora?atraso=${atraso}${q}`, { method: "POST", cache: "no-store" });
         if (!r.ok) return;
         const { pedidos, vendas, notas } = (await r.json()) as {
           pedidos: PedidoJob[];
           vendas: { criado_em: string; fichas: { codigo: string; nome: string }[] }[];
           notas: ContaJob[];
         };
-        pedidos.forEach((p) => imprimir({ mesa: p.mesa, criado_em: p.criado_em, garcom: p.garcom, observacao: p.observacao, itens: p.itens }));
+        pedidos.forEach((p) => imprimir({ area: p.area, mesa: p.mesa, criado_em: p.criado_em, garcom: p.garcom, observacao: p.observacao, itens: p.itens }));
         if (vendas.length) {
           const QRCode = (await import("qrcode")).default;
           for (const v of vendas)
@@ -124,7 +143,7 @@ export function ImpressoraAutomatica({ nomeEstabelecimento }: { nomeEstabelecime
       document.removeEventListener("visibilitychange", vis);
       window.removeEventListener("focus", vis);
     };
-  }, [ligada, imprimir]);
+  }, [ligada, area, extras, imprimir]);
 
   if (!imprimindo) return null;
   const largura = papel === 58 ? "46mm" : "68mm";
@@ -179,7 +198,7 @@ export function ImpressoraAutomatica({ nomeEstabelecimento }: { nomeEstabelecime
     ticket = (
       <div className="ticket" style={{ width: largura, padding: "2mm 3mm 0 3mm", minHeight: "75mm", boxSizing: "content-box" }}>
         {pagina}
-        <p style={{ textAlign: "center", fontWeight: 700, fontSize: 14 }}>{nomeEstabelecimento}</p>
+        <p style={{ textAlign: "center", fontWeight: 700, fontSize: 14 }}>{nomeEstabelecimento}{j.area ? ` · ${j.area.toUpperCase()}` : ""}</p>
         <p style={{ textAlign: "center", fontSize: papel === 58 ? 30 : 40, fontWeight: 900, margin: "8px 0 4px", lineHeight: 1.1 }}>{j.mesa}</p>
         <p style={{ textAlign: "center", fontSize: 15, fontWeight: 700 }}>
           {new Date(j.criado_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}

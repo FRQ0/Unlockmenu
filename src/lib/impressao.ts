@@ -7,14 +7,20 @@ import { donosDaCasa, pedidosPorIds, produtosSemCozinha, type Pedido } from "./p
 
 type VendaFila = { venda_id: string; criado_em: string; criado_por: string | null; fichas: { codigo: string; nome: string; product_id: string | null }[] };
 
-export async function pegarParaImprimir(supabase: SupabaseClient, tenantId: string, atrasoSeg: number) {
-  const { data, error } = await supabase.rpc("pegar_para_imprimir", { p_tenant: tenantId, p_atraso: atrasoSeg });
+/**
+ * area: esta tela imprime só uma área da cozinha (ex.: Espetos). Sem área, imprime tudo (como antes).
+ * extras: com área, se esta tela também imprime as fichas do caixa e as notinhas de conta.
+ */
+export async function pegarParaImprimir(supabase: SupabaseClient, tenantId: string, atrasoSeg: number, area?: string | null, extras = true) {
+  const { data, error } = area
+    ? await supabase.rpc("pegar_area_para_imprimir", { p_tenant: tenantId, p_area: area, p_atraso: atrasoSeg, p_extras: extras })
+    : await supabase.rpc("pegar_para_imprimir", { p_tenant: tenantId, p_atraso: atrasoSeg });
   if (error) throw fromDbError(error);
   const fila = (data ?? { pedidos: [], vendas: [], notas: [] }) as { pedidos: string[]; vendas: VendaFila[]; notas: unknown[] };
 
   // pedidos: só o que a cozinha faz (bebida de garçom fica de fora; o do dono sai tudo)
-  const pedidos: Pedido[] = (await pedidosPorIds(supabase, tenantId, fila.pedidos))
-    .map((p) => ({ ...p, itens: p.itens.filter((i) => i.cozinha !== false) }))
+  const pedidos: (Pedido & { area?: string })[] = (await pedidosPorIds(supabase, tenantId, fila.pedidos))
+    .map((p) => ({ ...p, area: area ?? undefined, itens: p.itens.filter((i) => i.cozinha !== false && (!area || i.area === area)) }))
     .filter((p) => p.itens.length);
 
   // fichas: mesma regra (venda feita pelo dono imprime todas)
