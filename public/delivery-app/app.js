@@ -105,6 +105,7 @@
             ${i.foto ? `<img src="${esc(i.foto)}" alt="" loading="lazy">` : ""}
             <div class="qtd" data-id="${i.id}"></div>
           </div>`).join("")}
+        ${L.soSistema ? `<a class="voltar" href="#cats-guia">↑ Ver todas as opções</a>` : ""}
       </section>`).join("");
   }
 
@@ -309,7 +310,7 @@
       $("erro").hidden = false;
       $("erro").textContent = err.message + ".";
       const num = String(L.whatsapp || "").replace(/\D/g, "");
-      if (num) {
+      if (num && !L.soSistema) {
         bt.dataset.whats = "1";
         bt.href = linkWhats();
         bt.textContent = "Mandar pelo WhatsApp";
@@ -404,6 +405,13 @@
       : "Teste: o número do bar ainda não foi colocado, então o WhatsApp vai pedir para você escolher o contato.";
 
     desenharLista();
+    if (L.soSistema && !$("cats-guia")) {
+      const g = document.createElement("p");
+      g.id = "cats-guia";
+      g.className = "cats-guia";
+      g.textContent = "Toque no que você quer ver:";
+      $("cats").before(g);
+    }
     let salvo = dados && dados.sacola ? dados : null;
     if (!salvo) { try { salvo = JSON.parse(localStorage.getItem(LS) || "null"); } catch {} }
     carregar(salvo);

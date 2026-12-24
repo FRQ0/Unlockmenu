@@ -25,7 +25,8 @@ type Linha = {
 
 function montar(l: Linha, nomes: Map<string, string>, semCozinha?: Set<string>, donos?: Set<string>): Pedido {
   // pedido lançado pelo dono ou gerente imprime tudo (até cerveja); o dos garçons não imprime bebida
-  const doDono = !!(l.criado_por && donos?.has(l.criado_por));
+  // pedido do delivery de fora também imprime tudo: a bebida vai junto na sacola
+  const doDono = !!(l.criado_por && donos?.has(l.criado_por)) || (l.observacao ?? "").startsWith("DELIVERY #");
   return {
     id: l.id,
     table_id: l.table_id,

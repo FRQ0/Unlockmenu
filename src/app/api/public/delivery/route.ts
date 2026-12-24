@@ -58,7 +58,12 @@ async function criar(req: Request) {
   const plano = cfg as (TenantPlano & { slug: string; dominio_custom: string | null; infinitepay_handle: string | null }) | null;
   if (!plano || !tenantHas(plano, "pedidos")) throw new HttpError(409, "O delivery não está ligado no sistema.");
   const { data: mesas } = await db.from("tables").select("id,nome").eq("tenant_id", tenant.id).eq("ativa", true);
-  const mesa = acharMesaDelivery((mesas ?? []) as { id: string; nome: string }[]);
+  let mesa = acharMesaDelivery((mesas ?? []) as { id: string; nome: string }[]);
+  if (!mesa && ajustesDelivery(tenant.slug).soSistema) {
+    // estabelecimento que só recebe delivery pelo sistema: a mesa "Delivery" nasce no primeiro pedido
+    const { data: nova } = await db.from("tables").insert({ tenant_id: tenant.id, nome: "Delivery", ordem: 999 }).select("id,nome").single();
+    mesa = (nova as { id: string; nome: string } | null) ?? null;
+  }
   if (!mesa) throw new HttpError(409, "O delivery não está ligado no sistema.");
 
   if (body.cliente.tipo === "entrega" && !body.cliente.endereco) throw new HttpError(400, "Falta o endereço.");

@@ -51,7 +51,7 @@ export default async function DeliveryPage({ params }: P) {
     db.from("tenants").select("plano,status,trial_ends_at,infinitepay_handle").eq("id", tenant.id).maybeSingle(),
   ]);
   const plano = cfg as (TenantPlano & { infinitepay_handle: string | null }) | null;
-  const caixaLigado = !!plano && tenantHas(plano, "pedidos") && !!acharMesaDelivery((mesas ?? []) as { nome: string }[]);
+  const caixaLigado = !!plano && tenantHas(plano, "pedidos") && (!!ajustes.soSistema || !!acharMesaDelivery((mesas ?? []) as { nome: string }[]));
   const pagarOnline = caixaLigado && !!plano && tenantHas(plano, "pagamentos") && !!plano.infinitepay_handle;
   const catEspeto = categorias.find((c) => normalizar(c.nome) === "espetinhos")?.nome;
   const cardapio = categorias
@@ -81,6 +81,7 @@ export default async function DeliveryPage({ params }: P) {
     pagamentos: ["Pix", "Dinheiro", "Cartão na entrega"],
     sistemaDoBar: { ligado: true, endereco: "/api/public/delivery", slug: tenant.slug },
     caixaLigado,
+    soSistema: !!ajustes.soSistema,
     pagarOnline,
   };
   const dados = JSON.stringify({ loja, cardapio }).replace(/</g, "\\u003c");
@@ -91,7 +92,7 @@ export default async function DeliveryPage({ params }: P) {
   return (
     <>
       <link rel="stylesheet" href="/delivery-app/estilo.css" />
-      <div style={estilo} dangerouslySetInnerHTML={{ __html: corpo }} />
+      <div style={estilo} className={ajustes.soSistema ? "facil" : undefined} dangerouslySetInnerHTML={{ __html: corpo }} />
       <script id="delivery-dados" type="application/json" nonce={nonce} dangerouslySetInnerHTML={{ __html: dados }} />
       <Script src="/delivery-app/app.js" strategy="afterInteractive" nonce={nonce} />
     </>
