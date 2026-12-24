@@ -394,17 +394,17 @@ select public.t_as('00000000-0000-0000-0000-00000000000a');
 select public.t_expect_eq($q$select array_length(public.areas_cozinha('aaaaaaaa-0000-0000-0000-000000000000'), 1)$q$, 3, 'áreas da casa: Bebidas, Cozinha e Espetos');
 select public.t_ok($q$select public.estoque_salvar('aaaaaaaa-0000-0000-0000-000000000000', null, 'Espeto de carne cru', 'un', 3, 10, '[{"product_id":"aaaaaaaa-2222-0000-0000-0000000000e1","quantidade":1}]')$q$, 'dono cria item de estoque com 10');
 select public.t_ok($q$select public.estoque_salvar('aaaaaaaa-0000-0000-0000-000000000000', null, 'Coca lata', 'un', 6, 0, '[{"product_id":"aaaaaaaa-2222-0000-0000-0000000000e2","quantidade":1},{"product_id":"bbbbbbbb-2222-0000-0000-000000000001","quantidade":1}]')$q$, 'dono cria a Coca');
-select public.t_expect_eq($q$select count(*) from public.estoque_receitas where product_id = 'bbbbbbbb-2222-0000-0000-000000000001'$q$, 0, 'produto de outra casa não entra na receita');
-select public.t_ok($q$select public.estoque_movimentar('aaaaaaaa-0000-0000-0000-000000000000', (select id from public.estoque_itens where nome = 'Coca lata'), 'entrada', 24, 'chegou')$q$, 'chegou 24 Cocas');
+select public.t_expect_eq($q$select count(*) from public.estoque_mesas_receitas where product_id = 'bbbbbbbb-2222-0000-0000-000000000001'$q$, 0, 'produto de outra casa não entra na receita');
+select public.t_ok($q$select public.estoque_movimentar('aaaaaaaa-0000-0000-0000-000000000000', (select id from public.estoque_mesas_itens where nome = 'Coca lata'), 'entrada', 24, 'chegou')$q$, 'chegou 24 Cocas');
 
 -- pedido na mesa: 5 espetos e 2 Cocas
 select public.t_as('00000000-0000-0000-0000-0000000000a2');
 select public.t_ok($q$select public.criar_pedido('aaaaaaaa-3333-0000-0000-000000000009', '[{"product_id":"aaaaaaaa-2222-0000-0000-0000000000e1","quantidade":5},{"product_id":"aaaaaaaa-2222-0000-0000-0000000000e2","quantidade":2}]')$q$, 'garçom lança 5 espetos e 2 Cocas');
-select public.t_expect_eq($q$select saldo::int from public.estoque_itens where nome = 'Espeto de carne cru'$q$, 5, 'estoque baixa sozinho: sobram 5 espetos');
-select public.t_expect_eq($q$select saldo::int from public.estoque_itens where nome = 'Coca lata'$q$, 22, 'sobram 22 Cocas');
-select public.t_expect_error($q$select public.estoque_movimentar('aaaaaaaa-0000-0000-0000-000000000000', (select id from public.estoque_itens where nome = 'Coca lata'), 'entrada', 1)$q$, 'permissão', 'garçom não mexe no estoque');
-select public.t_expect_eq($q$select count(*) from public.estoque_itens where saldo <= minimo$q$, 0, 'garçom vê o estoque (nada acabando ainda)');
-select public.t_expect_eq($q$select count(*) from public.estoque_movs$q$, 0, 'garçom não vê o histórico do estoque');
+select public.t_expect_eq($q$select saldo::int from public.estoque_mesas_itens where nome = 'Espeto de carne cru'$q$, 5, 'estoque baixa sozinho: sobram 5 espetos');
+select public.t_expect_eq($q$select saldo::int from public.estoque_mesas_itens where nome = 'Coca lata'$q$, 22, 'sobram 22 Cocas');
+select public.t_expect_error($q$select public.estoque_movimentar('aaaaaaaa-0000-0000-0000-000000000000', (select id from public.estoque_mesas_itens where nome = 'Coca lata'), 'entrada', 1)$q$, 'permissão', 'garçom não mexe no estoque');
+select public.t_expect_eq($q$select count(*) from public.estoque_mesas_itens where saldo <= minimo$q$, 0, 'garçom vê o estoque (nada acabando ainda)');
+select public.t_expect_eq($q$select count(*) from public.estoque_mesas_movs$q$, 0, 'garçom não vê o histórico do estoque');
 
 -- áreas: a tela de Espetos pega só uma vez; a de Bebidas pega o mesmo pedido; o pedido antigo (só Pratos) não entra em Espetos
 select public.t_as('00000000-0000-0000-0000-0000000000a3');
@@ -417,18 +417,18 @@ select public.t_expect_error($q$select public.pegar_area_para_imprimir('bbbbbbbb
 -- corrigir: tirar 2 espetos devolve 2; cancelar o pedido devolve o resto
 reset role;
 update public.order_items set quantidade = 3 where product_id = 'aaaaaaaa-2222-0000-0000-0000000000e1';
-select public.t_expect_eq($q$select saldo::int from public.estoque_itens where nome = 'Espeto de carne cru'$q$, 7, 'diminuir de 5 para 3 devolve 2 espetos');
+select public.t_expect_eq($q$select saldo::int from public.estoque_mesas_itens where nome = 'Espeto de carne cru'$q$, 7, 'diminuir de 5 para 3 devolve 2 espetos');
 update public.orders set status = 'cancelado' where id = (select order_id from public.order_items where product_id = 'aaaaaaaa-2222-0000-0000-0000000000e1');
-select public.t_expect_eq($q$select saldo::int from public.estoque_itens where nome = 'Espeto de carne cru'$q$, 10, 'pedido cancelado devolve tudo');
-select public.t_expect_eq($q$select saldo::int from public.estoque_itens where nome = 'Coca lata'$q$, 24, 'Cocas voltam também');
+select public.t_expect_eq($q$select saldo::int from public.estoque_mesas_itens where nome = 'Espeto de carne cru'$q$, 10, 'pedido cancelado devolve tudo');
+select public.t_expect_eq($q$select saldo::int from public.estoque_mesas_itens where nome = 'Coca lata'$q$, 24, 'Cocas voltam também');
 
 -- contagem: contei 20 Cocas (sumiram 4)
 set role authenticated;
 select public.t_as('00000000-0000-0000-0000-00000000000a');
-select public.t_expect_eq($q$select public.estoque_movimentar('aaaaaaaa-0000-0000-0000-000000000000', (select id from public.estoque_itens where nome = 'Coca lata'), 'contagem', 20)::int$q$, 20, 'contagem acerta o saldo');
-select public.t_expect_eq($q$select qtd::int from public.estoque_movs where tipo = 'contagem' order by id desc limit 1$q$, -4, 'contagem grava que faltaram 4');
+select public.t_expect_eq($q$select public.estoque_movimentar('aaaaaaaa-0000-0000-0000-000000000000', (select id from public.estoque_mesas_itens where nome = 'Coca lata'), 'contagem', 20)::int$q$, 20, 'contagem acerta o saldo');
+select public.t_expect_eq($q$select qtd::int from public.estoque_mesas_movs where tipo = 'contagem' order by id desc limit 1$q$, -4, 'contagem grava que faltaram 4');
 select public.t_as('00000000-0000-0000-0000-00000000000b');
-select public.t_expect_eq($q$select count(*) from public.estoque_itens$q$, 0, 'outra casa não vê o estoque');
+select public.t_expect_eq($q$select count(*) from public.estoque_mesas_itens$q$, 0, 'outra casa não vê o estoque');
 
 -- nota fiscal: só o dono, e não liga sozinha
 select public.t_as('00000000-0000-0000-0000-00000000000a');

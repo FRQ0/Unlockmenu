@@ -106,7 +106,7 @@ grant execute on function public.pegar_area_para_imprimir(uuid, text, int, boole
 -- ---------------------------------------------------------------------------
 -- 2) Estoque
 -- ---------------------------------------------------------------------------
-create table if not exists public.estoque_itens (
+create table if not exists public.estoque_mesas_itens (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null references public.tenants (id) on delete cascade,
   nome text not null check (char_length(btrim(nome)) between 2 and 60),
@@ -118,20 +118,20 @@ create table if not exists public.estoque_itens (
   atualizado_em timestamptz not null default now(),
   unique (id, tenant_id)
 );
-create index if not exists estoque_itens_tenant on public.estoque_itens (tenant_id, nome);
+create index if not exists estoque_mesas_itens_tenant on public.estoque_mesas_itens (tenant_id, nome);
 
 -- Quanto cada prato gasta do item (por unidade vendida). Ex.: "Espetinho de carne" gasta 1 "Espeto de carne".
-create table if not exists public.estoque_receitas (
+create table if not exists public.estoque_mesas_receitas (
   tenant_id uuid not null,
   item_id uuid not null,
   product_id uuid not null references public.products (id) on delete cascade,
   quantidade numeric(12, 3) not null check (quantidade > 0 and quantidade <= 1000),
   primary key (item_id, product_id),
-  foreign key (item_id, tenant_id) references public.estoque_itens (id, tenant_id) on delete cascade
+  foreign key (item_id, tenant_id) references public.estoque_mesas_itens (id, tenant_id) on delete cascade
 );
-create index if not exists estoque_receitas_produto on public.estoque_receitas (product_id);
+create index if not exists estoque_mesas_receitas_produto on public.estoque_mesas_receitas (product_id);
 
-create table if not exists public.estoque_movs (
+create table if not exists public.estoque_mesas_movs (
   id bigint generated always as identity primary key,
   tenant_id uuid not null,
   item_id uuid not null,
@@ -141,24 +141,24 @@ create table if not exists public.estoque_movs (
   obs text check (obs is null or char_length(obs) <= 120),
   criado_por uuid references auth.users (id) on delete set null,
   criado_em timestamptz not null default now(),
-  foreign key (item_id, tenant_id) references public.estoque_itens (id, tenant_id) on delete cascade
+  foreign key (item_id, tenant_id) references public.estoque_mesas_itens (id, tenant_id) on delete cascade
 );
-create index if not exists estoque_movs_item on public.estoque_movs (tenant_id, item_id, criado_em desc);
-create index if not exists estoque_movs_quando on public.estoque_movs (tenant_id, criado_em desc);
+create index if not exists estoque_mesas_movs_item on public.estoque_mesas_movs (tenant_id, item_id, criado_em desc);
+create index if not exists estoque_mesas_movs_quando on public.estoque_mesas_movs (tenant_id, criado_em desc);
 
-alter table public.estoque_itens enable row level security;
-alter table public.estoque_receitas enable row level security;
-alter table public.estoque_movs enable row level security;
-revoke all on public.estoque_itens, public.estoque_receitas, public.estoque_movs from anon, authenticated;
+alter table public.estoque_mesas_itens enable row level security;
+alter table public.estoque_mesas_receitas enable row level security;
+alter table public.estoque_mesas_movs enable row level security;
+revoke all on public.estoque_mesas_itens, public.estoque_mesas_receitas, public.estoque_mesas_movs from anon, authenticated;
 -- toda a equipe lê (para ver o aviso de "acabando"); só dono/gerente mexe, e sempre pelas funções abaixo
-grant select on public.estoque_itens, public.estoque_receitas to authenticated;
-grant select on public.estoque_movs to authenticated;
-drop policy if exists estoque_itens_select on public.estoque_itens;
-create policy estoque_itens_select on public.estoque_itens for select to authenticated using (app.is_member(tenant_id));
-drop policy if exists estoque_receitas_select on public.estoque_receitas;
-create policy estoque_receitas_select on public.estoque_receitas for select to authenticated using (app.is_member(tenant_id));
-drop policy if exists estoque_movs_select on public.estoque_movs;
-create policy estoque_movs_select on public.estoque_movs for select to authenticated using (app.has_role(tenant_id, '{dono,gerente}'));
+grant select on public.estoque_mesas_itens, public.estoque_mesas_receitas to authenticated;
+grant select on public.estoque_mesas_movs to authenticated;
+drop policy if exists estoque_mesas_itens_select on public.estoque_mesas_itens;
+create policy estoque_mesas_itens_select on public.estoque_mesas_itens for select to authenticated using (app.is_member(tenant_id));
+drop policy if exists estoque_mesas_receitas_select on public.estoque_mesas_receitas;
+create policy estoque_mesas_receitas_select on public.estoque_mesas_receitas for select to authenticated using (app.is_member(tenant_id));
+drop policy if exists estoque_mesas_movs_select on public.estoque_mesas_movs;
+create policy estoque_mesas_movs_select on public.estoque_mesas_movs for select to authenticated using (app.has_role(tenant_id, '{dono,gerente}'));
 
 -- Mexe no saldo de todos os itens que o produto gasta (sinal -1 = saiu, +1 = voltou).
 create or replace function app.estoque_mexer(p_tenant uuid, p_product uuid, p_qtd numeric, p_tipo text)
@@ -167,14 +167,14 @@ declare r record; v_saldo numeric;
 begin
   if p_product is null or coalesce(p_qtd, 0) = 0 then return; end if;
   for r in
-    select e.id, rc.quantidade from public.estoque_receitas rc
-    join public.estoque_itens e on e.id = rc.item_id
+    select e.id, rc.quantidade from public.estoque_mesas_receitas rc
+    join public.estoque_mesas_itens e on e.id = rc.item_id
     where rc.product_id = p_product and e.tenant_id = p_tenant
     for update of e
   loop
-    update public.estoque_itens set saldo = saldo + p_qtd * r.quantidade, atualizado_em = now()
+    update public.estoque_mesas_itens set saldo = saldo + p_qtd * r.quantidade, atualizado_em = now()
       where id = r.id returning saldo into v_saldo;
-    insert into public.estoque_movs (tenant_id, item_id, tipo, qtd, saldo, criado_por)
+    insert into public.estoque_mesas_movs (tenant_id, item_id, tipo, qtd, saldo, criado_por)
       values (p_tenant, r.id, p_tipo, p_qtd * r.quantidade, v_saldo, auth.uid());
   end loop;
 end $$;
@@ -247,21 +247,21 @@ begin
   if p_receita is not null and jsonb_typeof(p_receita) <> 'array' then raise exception 'receita_invalida' using errcode = '23514'; end if;
   if v_ini < 0 or v_ini >= 1000000 then raise exception 'saldo_invalido' using errcode = '23514'; end if;
   if v_id is null then
-    insert into public.estoque_itens (tenant_id, nome, unidade, minimo, saldo)
+    insert into public.estoque_mesas_itens (tenant_id, nome, unidade, minimo, saldo)
       values (p_tenant, btrim(p_nome), coalesce(nullif(btrim(p_unidade), ''), 'un'), greatest(coalesce(p_minimo, 0), 0), v_ini)
       returning id into v_id;
     if v_ini <> 0 then
-      insert into public.estoque_movs (tenant_id, item_id, tipo, qtd, saldo, criado_por) values (p_tenant, v_id, 'inicio', v_ini, v_ini, auth.uid());
+      insert into public.estoque_mesas_movs (tenant_id, item_id, tipo, qtd, saldo, criado_por) values (p_tenant, v_id, 'inicio', v_ini, v_ini, auth.uid());
     end if;
   else
-    update public.estoque_itens set nome = btrim(p_nome), unidade = coalesce(nullif(btrim(p_unidade), ''), 'un'),
+    update public.estoque_mesas_itens set nome = btrim(p_nome), unidade = coalesce(nullif(btrim(p_unidade), ''), 'un'),
       minimo = greatest(coalesce(p_minimo, 0), 0), atualizado_em = now()
       where id = v_id and tenant_id = p_tenant;
     if not found then raise exception 'item_nao_encontrado' using errcode = 'P0002'; end if;
   end if;
   if p_receita is not null then
-    delete from public.estoque_receitas where item_id = v_id;
-    insert into public.estoque_receitas (tenant_id, item_id, product_id, quantidade)
+    delete from public.estoque_mesas_receitas where item_id = v_id;
+    insert into public.estoque_mesas_receitas (tenant_id, item_id, product_id, quantidade)
       select p_tenant, v_id, x.product_id, x.quantidade
       from jsonb_to_recordset(p_receita) as x(product_id uuid, quantidade numeric)
       join public.products p on p.id = x.product_id and p.tenant_id = p_tenant
@@ -278,13 +278,13 @@ declare v_saldo numeric; v_dif numeric;
 begin
   if not app.has_role(p_tenant, '{dono,gerente}') or not app.tenant_active(p_tenant) then raise exception 'sem permissão' using errcode = '42501'; end if;
   if p_tipo not in ('entrada', 'perda', 'contagem') or p_qtd is null or p_qtd < 0 or p_qtd >= 1000000 then raise exception 'movimento_invalido' using errcode = '23514'; end if;
-  select saldo into v_saldo from public.estoque_itens where id = p_item and tenant_id = p_tenant for update;
+  select saldo into v_saldo from public.estoque_mesas_itens where id = p_item and tenant_id = p_tenant for update;
   if not found then raise exception 'item_nao_encontrado' using errcode = 'P0002'; end if;
   v_dif := case p_tipo when 'entrada' then p_qtd when 'perda' then -p_qtd else p_qtd - v_saldo end;
-  update public.estoque_itens set saldo = saldo + v_dif, atualizado_em = now(),
+  update public.estoque_mesas_itens set saldo = saldo + v_dif, atualizado_em = now(),
     contado_em = case when p_tipo = 'contagem' then now() else contado_em end
     where id = p_item returning saldo into v_saldo;
-  insert into public.estoque_movs (tenant_id, item_id, tipo, qtd, saldo, obs, criado_por)
+  insert into public.estoque_mesas_movs (tenant_id, item_id, tipo, qtd, saldo, obs, criado_por)
     values (p_tenant, p_item, p_tipo, v_dif, v_saldo, nullif(left(btrim(coalesce(p_obs, '')), 120), ''), auth.uid());
   return v_saldo;
 end $$;
@@ -293,7 +293,7 @@ create or replace function public.estoque_apagar(p_tenant uuid, p_item uuid)
 returns void language plpgsql security definer set search_path = public as $$
 begin
   if not app.has_role(p_tenant, '{dono,gerente}') then raise exception 'sem permissão' using errcode = '42501'; end if;
-  delete from public.estoque_itens where id = p_item and tenant_id = p_tenant;
+  delete from public.estoque_mesas_itens where id = p_item and tenant_id = p_tenant;
 end $$;
 
 revoke all on function public.estoque_salvar(uuid, uuid, text, text, numeric, numeric, jsonb) from public, anon;
