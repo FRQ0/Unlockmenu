@@ -156,8 +156,9 @@ export function ImpressoraAutomatica({ nomeEstabelecimento }: { nomeEstabelecime
         <p style={{ textAlign: "center", fontSize: 13 }}>{new Date(j.quando).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</p>
         <div style={{ borderTop: "2px dashed #000", margin: "8px 0" }} />
         {j.itens.map((i, k) => (
-          <div key={k} style={{ display: "flex", gap: 6, fontSize: papel === 58 ? 13 : 15, margin: "4px 0" }}>
-            <span style={{ fontWeight: 800 }}>{i.quantidade}x</span>
+          // itens grandes e em negrito (pedido do dono): fácil de ler na hora de cobrar
+          <div key={k} style={{ display: "flex", gap: 6, fontSize: papel === 58 ? 17 : 20, fontWeight: 800, lineHeight: 1.25, margin: "6px 0" }}>
+            <span style={{ fontWeight: 900 }}>{i.quantidade}x</span>
             <span style={{ flex: 1 }}>{i.nome}</span>
             <span style={{ whiteSpace: "nowrap" }}>{brl(i.valor)}</span>
           </div>
