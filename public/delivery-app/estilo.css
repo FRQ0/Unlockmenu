@@ -91,3 +91,14 @@ input,select,textarea{font-size:16px;font-weight:400;padding:12px;border-radius:
 .feito h3{font-size:24px;margin:8px 0}
 .feito p{color:var(--mute);margin:6px 0 14px}
 form[hidden]{display:none}
+
+/* tela fácil (soSistema): barra fixa de categorias, uma linha só, botões grandes e dica para arrastar */
+.facil .cats-guia{position:sticky;top:0;z-index:6;margin:0;padding:8px max(16px,calc(50% - 360px)) 0;background:var(--bg);font-weight:800;font-size:15px;color:var(--verm)}
+.facil .cats{top:31px;gap:10px;padding-top:8px;padding-bottom:12px;scrollbar-width:thin}
+.facil .cats::-webkit-scrollbar{display:block;height:6px}
+.facil .cats::-webkit-scrollbar-thumb{background:var(--linha);border-radius:3px}
+.facil .cats a{font-size:17px;padding:11px 16px;border-width:2px;border-radius:14px}
+.facil section{scroll-margin-top:110px}
+.facil section h2{font-size:24px}
+.facil .item h3{font-size:18px}
+.facil .qtd button{width:52px;height:52px;font-size:28px}

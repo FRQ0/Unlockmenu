@@ -11,8 +11,10 @@ const txt = (max: number) => z.string().trim().max(max);
 
 // Ajustes do delivery por estabelecimento (o que o painel ainda não tem campo para guardar).
 // taxa: taxa de entrega em reais (entra no pedido e no caixa). domingo: produto em destaque aos domingos.
-export const AJUSTES_DELIVERY: Record<string, { taxa?: number; domingo?: string }> = {
-  "espetaria-do-fabinho": { taxa: 5, domingo: "Frango assado" },
+// soSistema: o pedido nunca vai pelo WhatsApp; entra direto no sistema (cria a mesa "Delivery" se faltar)
+// e a tela fica mais fácil (categorias todas à vista, botões grandes).
+export const AJUSTES_DELIVERY: Record<string, { taxa?: number; domingo?: string; soSistema?: boolean }> = {
+  "espetaria-do-fabinho": { taxa: 5, domingo: "Frango assado", soSistema: true },
 };
 export const ajustesDelivery = (slug: string) => AJUSTES_DELIVERY[slug] ?? {};
 export const ehDomingo = (agora = new Date()) => agora.toLocaleDateString("en-US", { timeZone: "America/Sao_Paulo", weekday: "short" }) === "Sun";

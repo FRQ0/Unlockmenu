@@ -309,7 +309,7 @@
       $("erro").hidden = false;
       $("erro").textContent = err.message + ".";
       const num = String(L.whatsapp || "").replace(/\D/g, "");
-      if (num) {
+      if (num && !L.soSistema) {
         bt.dataset.whats = "1";
         bt.href = linkWhats();
         bt.textContent = "Mandar pelo WhatsApp";
@@ -378,7 +378,8 @@
   const navObs = new IntersectionObserver((ents) => {
     for (const en of ents) if (en.isIntersecting) {
       for (const a of document.querySelectorAll(".cats a")) a.classList.toggle("ativo", a.dataset.cat === en.target.id);
-      document.querySelector(`.cats a[data-cat="${en.target.id}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      const nav = $("cats"), a = nav.querySelector(`a[data-cat="${en.target.id}"]`);
+      if (a && (a.offsetLeft < nav.scrollLeft || a.offsetLeft + a.offsetWidth > nav.scrollLeft + nav.clientWidth)) nav.scrollTo({ left: Math.max(0, a.offsetLeft - 16), behavior: "smooth" });
     }
   }, { rootMargin: "-70px 0px -70% 0px" });
 
@@ -404,6 +405,13 @@
       : "Teste: o número do bar ainda não foi colocado, então o WhatsApp vai pedir para você escolher o contato.";
 
     desenharLista();
+    if (L.soSistema && !$("cats-guia")) {
+      const g = document.createElement("p");
+      g.id = "cats-guia";
+      g.className = "cats-guia";
+      g.textContent = "Arraste para o lado para ver tudo →";
+      $("cats").before(g);
+    }
     let salvo = dados && dados.sacola ? dados : null;
     if (!salvo) { try { salvo = JSON.parse(localStorage.getItem(LS) || "null"); } catch {} }
     carregar(salvo);
