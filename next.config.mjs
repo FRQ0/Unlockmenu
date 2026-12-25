@@ -23,7 +23,11 @@ const nextConfig = {
   productionBrowserSourceMaps: false, // não publica o código-fonte original
   reactStrictMode: true,
   serverExternalPackages: ["sharp", "web-push", "ffmpeg-static"],
-  outputFileTracingIncludes: { "/api/app/midia/processar": ["./node_modules/ffmpeg-static/ffmpeg"] },
+  outputFileTracingIncludes: {
+    "/api/app/midia/processar": ["./node_modules/ffmpeg-static/ffmpeg"],
+    // a página do delivery põe o estilo e o script dentro do HTML (lidos do disco no servidor)
+    "/[slug]/delivery": ["./public/delivery-app/estilo.css", "./public/delivery-app/app.js"],
+  },
   images: {
     formats: ["image/avif", "image/webp"],
     remotePatterns: supabaseHost ? [{ protocol: "https", hostname: supabaseHost, pathname: "/storage/v1/object/public/**" }] : [],
