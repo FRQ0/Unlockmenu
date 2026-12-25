@@ -7,12 +7,14 @@ export default {
   theme: {
     extend: {
       colors: {
-        carvao: "#0E1116",
-        papel: "#F3EEE6",
-        pedra: "#E2DACD",
-        grafite: "#5D626B",
-        areia: "#FE693B",
-        "areia-escura": "#C9521F",
+        // cores dos painéis por variável CSS: a casa pode ter as dela (ver [data-casa] em globals.css)
+        carvao: "rgb(var(--c-carvao) / <alpha-value>)",
+        papel: "rgb(var(--c-papel) / <alpha-value>)",
+        pedra: "rgb(var(--c-pedra) / <alpha-value>)",
+        grafite: "rgb(var(--c-grafite) / <alpha-value>)",
+        areia: "rgb(var(--c-areia) / <alpha-value>)",
+        menu: "rgb(var(--c-menu) / <alpha-value>)",
+        "areia-escura": "rgb(var(--c-areia-escura) / <alpha-value>)",
         estado: {
           verde: "#23995A",
           laranja: "#E2A12B",

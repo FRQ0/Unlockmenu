@@ -104,7 +104,9 @@ export async function GET(req: Request, { params }: Ctx) {
   const logoAbs = logo ? new URL(logo, origem).href : "";
   const titulo = `Delivery · ${tenant.nome}`;
   const descricao = ajustes.soSistema ? `Peça no ${tenant.nome} pelo celular. O pedido vai direto para a nossa cozinha.` : `Peça no ${tenant.nome} pelo celular. O pedido chega pronto no WhatsApp.`;
-  const estilo = [cor(tenant.cor_primaria) ? `--verm:${cor(tenant.cor_primaria)}` : "", cor(tenant.cor_secundaria) ? `--amar:${cor(tenant.cor_secundaria)}` : ""].filter(Boolean).join(";");
+  // Espetaria do Fabinho: cores fixas tiradas do logo (regras .casa-fabinho no estilo.css)
+  const fabinho = /fabinho/i.test(tenant.nome);
+  const estilo = fabinho ? "" : [cor(tenant.cor_primaria) ? `--verm:${cor(tenant.cor_primaria)}` : "", cor(tenant.cor_secundaria) ? `--amar:${cor(tenant.cor_secundaria)}` : ""].filter(Boolean).join(";");
   const sub = caixaLigado ? "Faça seu pedido aqui e ele vai direto para a nossa cozinha." : "Faça seu pedido aqui e ele chega pronto no nosso WhatsApp.";
   const { css, js } = arquivosDelivery();
   const n = nonce ? ` nonce="${esc(nonce)}"` : "";
@@ -116,7 +118,7 @@ export async function GET(req: Request, { params }: Ctx) {
 
   const pagina = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="theme-color" content="#F3EEE6">
+<meta name="theme-color" content="${fabinho ? "#4E1A0F" : "#F3EEE6"}">
 <title>${esc(titulo)}</title>
 <meta name="description" content="${esc(descricao)}">
 <meta name="robots" content="index, follow">
@@ -124,7 +126,7 @@ export async function GET(req: Request, { params }: Ctx) {
 <meta property="og:description" content="Faça seu pedido pelo celular.">
 ${logoAbs ? `<meta property="og:image" content="${esc(logoAbs)}"><link rel="icon" href="${esc(logo!)}">` : ""}
 <style>${css}</style>
-</head><body>
+</head><body${fabinho ? ' class="casa-fabinho"' : ""}>
 <div${estilo ? ` style="${esc(estilo)}"` : ""}${ajustes.soSistema ? ' class="facil"' : ""}>${corpo}</div>
 <script id="delivery-dados" type="application/json"${n}>${dados}</script>
 <script${n}>${js}</script>

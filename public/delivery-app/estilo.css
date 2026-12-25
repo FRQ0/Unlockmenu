@@ -102,3 +102,10 @@ form[hidden]{display:none}
 .facil section h2{font-size:24px}
 .facil .item h3{font-size:18px}
 .facil .qtd button{width:52px;height:52px;font-size:28px}
+
+/* Espetaria e Assados do Fabinho: cores do logo (marrom brasa, vermelho fogo, dourado do assado, creme) */
+.casa-fabinho{--verm:#B3221A;--verm2:#8E1C14;--amar:#E8A33D;--marrom:#4E1A0F;--bg:light-dark(#FBF4EA,#1A0F0A);--ink:light-dark(#1F120C,#F6ECE0);--linha:light-dark(#EADCCB,#3A2419)}
+.casa-fabinho .topo{background:var(--marrom);border-bottom:6px solid var(--verm)}
+.casa-fabinho .logo{background:transparent;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.casa-fabinho .cats a.ativo{background:var(--marrom);border-color:var(--marrom)}
+.casa-fabinho .destaque .selo{color:var(--marrom)}

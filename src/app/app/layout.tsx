@@ -5,15 +5,34 @@ import { PainelNav } from "@/components/painel/PainelNav";
 import { RegistrarSW } from "@/components/painel/RegistrarSW";
 import { AtualizarDados } from "@/components/ui/AtualizarDados";
 import { ImpressoraAutomatica } from "@/components/painel/ImpressoraAutomatica";
+import { casaDe, ehFabinho } from "@/lib/marcaCasa";
 
-export const metadata: Metadata = {
-  title: { default: "Painel · Queiroz Gestão", template: "%s · Queiroz Gestão" },
-  manifest: "/manifest.webmanifest",
-  robots: { index: false, follow: false },
-  icons: { icon: "/brand/icon.svg", apple: "/brand/apple-touch-icon.png" },
-  appleWebApp: { capable: true, title: "Fabinho", statusBarStyle: "default" },
-};
-export const viewport: Viewport = { themeColor: "#0E1116" };
+// marca da casa na aba e no ícone (staffPage usa cache: o banco é lido uma vez só por requisição)
+async function nomeDaCasa() {
+  try {
+    return (await staffPage()).tenant.nome;
+  } catch {
+    return null;
+  }
+}
+
+export async function generateMetadata(): Promise<Metadata> {
+  const fabinho = ehFabinho(await nomeDaCasa());
+  const marca = fabinho ? "Fabinho" : "Queiroz Gestão";
+  return {
+    title: { default: `Painel · ${marca}`, template: `%s · ${marca}` },
+    manifest: "/manifest.webmanifest",
+    robots: { index: false, follow: false },
+    icons: fabinho
+      ? { icon: "/brand/fabinho-32.png", apple: "/brand/fabinho-apple-touch-icon.png" }
+      : { icon: "/brand/icon.svg", apple: "/brand/apple-touch-icon.png" },
+    appleWebApp: { capable: true, title: "Fabinho", statusBarStyle: "default" },
+  };
+}
+
+export async function generateViewport(): Promise<Viewport> {
+  return { themeColor: ehFabinho(await nomeDaCasa()) ? "#3A1209" : "#0E1116" };
+}
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const { tenant, membership, memberships } = await staffPage();
@@ -21,7 +40,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const whats = process.env.NEXT_PUBLIC_WHATSAPP_VENDAS;
 
   return (
-    <div className="min-h-dvh lg:flex">
+    <div className="min-h-dvh bg-papel lg:flex" data-casa={casaDe(tenant.nome)}>
       <RegistrarSW />
       {/* dados novos aparecem sozinhos (pedidos na hora; cardápio, equipe e ajustes em até 1 min) */}
       {ativo && <AtualizarDados tenantId={tenant.id} tempoReal />}

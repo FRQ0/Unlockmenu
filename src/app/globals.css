@@ -24,6 +24,14 @@ input, textarea, select { font-size: 16px; }
 button, a, [role="button"], label, summary { touch-action: manipulation; }
 /* segurar o dedo num botão não seleciona o texto dele */
 button, [role="button"], summary { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+:root {
+  --c-carvao: 14 17 22; --c-papel: 243 238 230; --c-pedra: 226 218 205; --c-grafite: 93 98 107; --c-areia: 254 105 59; --c-areia-escura: 201 82 31; --c-menu: 14 17 22;
+}
+/* Espetaria e Assados do Fabinho: cores tiradas do logo (marrom brasa, vermelho fogo, dourado do assado, creme, tostado) */
+[data-casa="fabinho"] {
+  --c-carvao: 31 18 12; --c-papel: 251 244 234; --c-pedra: 234 220 203; --c-grafite: 107 81 72; --c-areia: 232 163 61; --c-areia-escura: 179 34 26; --c-menu: 58 18 9;
+  background: #FBF4EA; color: #1F120C;
+}
 body {
   background: #F3EEE6;
   color: #0E1116;
@@ -35,6 +43,9 @@ body {
   .card { @apply rounded-[18px] bg-white shadow-suave; }
   .btn { @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition active:scale-[.97] active:brightness-95 disabled:opacity-50 disabled:pointer-events-none; }
   .btn-primario { @apply btn bg-areia text-carvao hover:brightness-95; }
+  [data-casa="fabinho"] .btn-primario { background-color: #B3221A; color: #fff; }
+  [data-casa="fabinho"] .btn-escuro { background-color: #4E1A0F; color: #FBF4EA; }
+  [data-casa="fabinho"] .btn-escuro:hover { background-color: #3A1209; }
   .btn-escuro { @apply btn bg-carvao text-papel hover:bg-[#20252E]; }
   .btn-secundario { @apply btn border border-pedra bg-white text-carvao hover:bg-papel; }
   .btn-perigo { @apply btn bg-estado-vermelho text-white hover:brightness-95; }
