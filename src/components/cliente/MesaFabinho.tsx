@@ -1,11 +1,9 @@
 "use client";
 // Tela que abre ao encostar o celular na plaquinha da mesa (Espetaria e Assados do Fabinho).
 // Abre já com o logo e as cores da casa, sem nada para configurar, e com botões grandes
-// e poucos: o público é mais velho e o botão de chamar garçom fica sempre fixo embaixo.
+// e poucos: só o cardápio e o chamar garçom (para a conta também), fixo embaixo. O público é mais velho.
 import Link from "next/link";
-import { useState } from "react";
-import { BookOpen, ListChecks, Loader2, Receipt } from "lucide-react";
-import { ContaNoCelular } from "./ContaNoCelular";
+import { BookOpen } from "lucide-react";
 import { IconeInstagram } from "./TenantTema";
 import { BarraGarcom } from "./BarraGarcom";
 import { useChamado } from "./useChamado";
@@ -18,9 +16,7 @@ type Props = {
 export const LOGO_GRANDE_FABINHO = "/brand/fabinho-logo-400.webp";
 
 export function MesaFabinho({ tenant, mesa }: Props) {
-  const [verConta, setVerConta] = useState(false);
   const chamado = useChamado(tenant.slug, mesa.token);
-  const { estado, chamar, ocupado } = chamado;
 
   return (
     <div data-casa="fabinho" className="min-h-dvh bg-[#FBF4EA] text-[#1F120C]">
@@ -52,24 +48,7 @@ export function MesaFabinho({ tenant, mesa }: Props) {
           <BookOpen className="h-8 w-8" /> Ver o cardápio
         </Link>
 
-        <div className="mt-3 grid grid-cols-2 gap-3">
-          <button
-            onClick={() => chamar("conta")}
-            disabled={ocupado}
-            className="flex min-h-[96px] flex-col items-center justify-center gap-2 rounded-[22px] bg-white px-3 text-lg font-extrabold shadow-suave transition active:scale-[.98] disabled:opacity-50"
-          >
-            {estado.fase === "enviando" && estado.tipo === "conta" ? <Loader2 className="h-7 w-7 animate-spin text-[#B3221A]" /> : <Receipt className="h-7 w-7 text-[#B3221A]" />}
-            Pedir a conta
-          </button>
-          <button
-            onClick={() => setVerConta(true)}
-            className="flex min-h-[96px] flex-col items-center justify-center gap-2 rounded-[22px] bg-white px-3 text-lg font-extrabold shadow-suave transition active:scale-[.98]"
-          >
-            <ListChecks className="h-7 w-7 text-[#B3221A]" /> Ver minha conta
-          </button>
-        </div>
-
-        <footer className="mt-10 flex flex-col items-center gap-2 text-center text-[#6B5148]">
+        <footer className="mt-12 flex flex-col items-center gap-2 text-center text-[#6B5148]">
           {tenant.instagram && (
             <a href={`https://instagram.com/${tenant.instagram}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm font-semibold">
               <IconeInstagram /> @{tenant.instagram}
@@ -80,7 +59,6 @@ export function MesaFabinho({ tenant, mesa }: Props) {
       </main>
 
       <BarraGarcom {...chamado} />
-      {verConta && <ContaNoCelular slug={tenant.slug} token={mesa.token} onFechar={() => setVerConta(false)} />}
     </div>
   );
 }

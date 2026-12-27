@@ -6,7 +6,7 @@ import { Cardapio } from "@/components/cliente/Cardapio";
 import { AtualizarDados } from "@/components/ui/AtualizarDados";
 import { GarcomNoCardapio } from "@/components/cliente/MesaFabinho";
 import { ehFabinho } from "@/lib/marcaCasa";
-import { mesaDaPrevia, temaDaCasa } from "@/lib/previaMesa";
+import { temaDaCasa } from "@/lib/temaCasa";
 
 type P = { params: Promise<{ slug: string; token: string }> };
 
@@ -21,8 +21,7 @@ export default async function CardapioMesaPage({ params }: P) {
   const tenant = await tenantPublico(slug);
   if (!tenant) notFound();
   if (!tenant.ativo) return <Indisponivel nome={tenant.nome} />;
-  const previa = mesaDaPrevia(token);
-  const [mesa, { categorias, produtos }] = await Promise.all([previa ?? mesaPublica(tenant.id, token), cardapioPublico(tenant)]);
+  const [mesa, { categorias, produtos }] = await Promise.all([mesaPublica(tenant.id, token), cardapioPublico(tenant)]);
   if (!mesa) notFound();
   const fabinho = ehFabinho(tenant.slug);
   const conteudo = (

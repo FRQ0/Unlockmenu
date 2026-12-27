@@ -11,7 +11,6 @@ export type EstadoChamado =
   | { fase: "a_caminho"; id: string; tipo: TipoChamado; garcom: string | null }
   | { fase: "atendido"; tipo: TipoChamado };
 
-export const TOKEN_PREVIA = "0".repeat(32);
 const chave = (token: string) => `chamado:${token}`;
 function lerSalvo(token: string): { id: string; tipo: TipoChamado } | null {
   try {
@@ -78,7 +77,6 @@ export function useChamado(slug: string, token: string, onContaAtendida?: () => 
   // acompanha o chamado a cada 3 s (pausa com a tela apagada)
   useEffect(() => {
     if (estado.fase !== "aberto" && estado.fase !== "a_caminho") return;
-    if (token === TOKEN_PREVIA) return;
     const { id, tipo } = estado;
     const iv = setInterval(() => {
       if (document.visibilityState === "visible") consultar(id, tipo);
@@ -94,12 +92,6 @@ export function useChamado(slug: string, token: string, onContaAtendida?: () => 
   async function chamar(tipo: TipoChamado) {
     setErro(null);
     setEstado({ fase: "enviando", tipo });
-    if (token === TOKEN_PREVIA) {
-      // PRÉVIA (só no endereço de prévia): simula o chamado sem tocar no banco
-      setTimeout(() => setEstado({ fase: "aberto", id: "previa", tipo }), 700);
-      setTimeout(() => setEstado((e) => (e.fase === "aberto" ? { fase: "a_caminho", id: "previa", tipo, garcom: "Fabinho" } : e)), 5000);
-      return;
-    }
     try {
       const r = await fetch("/api/public/chamado", {
         method: "POST",
@@ -121,7 +113,6 @@ export function useChamado(slug: string, token: string, onContaAtendida?: () => 
     if (estado.fase !== "aberto" && estado.fase !== "a_caminho") return;
     const id = estado.id;
     setEstado({ fase: "livre" });
-    if (token === TOKEN_PREVIA) return;
     salvar(token, null);
     await fetch("/api/public/chamado", {
       method: "DELETE",

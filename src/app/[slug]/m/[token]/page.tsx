@@ -6,7 +6,7 @@ import { Indisponivel, TenantTema } from "@/components/cliente/TenantTema";
 import { MesaCliente } from "@/components/cliente/MesaCliente";
 import { MesaFabinho } from "@/components/cliente/MesaFabinho";
 import { ehFabinho } from "@/lib/marcaCasa";
-import { mesaDaPrevia, temaDaCasa } from "@/lib/previaMesa";
+import { temaDaCasa } from "@/lib/temaCasa";
 
 type P = { params: Promise<{ slug: string; token: string }> };
 
@@ -27,12 +27,11 @@ export default async function MesaPage({ params }: P) {
   const tenant = await tenantPublico(slug);
   if (!tenant) notFound();
   if (!tenant.ativo) return <Indisponivel nome={tenant.nome} />;
-  const previa = mesaDaPrevia(token);
-  const [mesa, temReels] = previa ? [previa, false] : await Promise.all([mesaPublica(tenant.id, token), temReelsPublico(tenant)]);
+  const [mesa, temReels] = await Promise.all([mesaPublica(tenant.id, token), temReelsPublico(tenant)]);
   if (!mesa) notFound();
 
   // grava depois de enviar a página: o cliente não espera por isso
-  if (!previa) after(() => Promise.all([registrarPresenca(token), registrarEvento(tenant.id, "scan_mesa", { table_id: mesa.id })]));
+  after(() => Promise.all([registrarPresenca(token), registrarEvento(tenant.id, "scan_mesa", { table_id: mesa.id })]));
 
   if (ehFabinho(tenant.slug)) {
     return (
