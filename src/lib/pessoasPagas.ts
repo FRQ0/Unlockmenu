@@ -78,5 +78,7 @@ export function contaEmAberto<
     if (valor > 0.009) pagamentos.push({ ...pg, valor });
   }
   const sairam = [...new Set(c.pedidos.flatMap((p) => p.itens.filter((i) => quitado.has(i) && !abertos.has(chave(i.cliente!))).map((i) => chave(i.cliente!))))];
-  return { pedidos, pagamentos, sairam };
+  // quem saiu leva junto o que pagou a mais (ex.: pagamento lançado duas vezes): não abate da conta dos outros
+  const saiu = new Set(sairam);
+  return { pedidos, pagamentos: pagamentos.filter((pg) => !(pg.cliente && saiu.has(chave(pg.cliente)))), sairam };
 }

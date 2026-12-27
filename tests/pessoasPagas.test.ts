@@ -61,4 +61,10 @@ describe("quem pagou e voltou com o mesmo nome (mesa que fica aberta)", () => {
     expect(a.pedidos[0].itens).toEqual([item(null, 10)]);
     expect(a.pagamentos).toEqual([{ cliente: null, valor: 10 }]);
   });
+
+  it("quem já saiu e pagou a mais (lançado duas vezes) não abate da conta dos outros", () => {
+    const a = contaEmAberto({ pedidos: [{ itens: [item("Joice", 47), item("Dener", 48)] }], pagamentos: [{ cliente: "Joice", valor: 47 }, { cliente: "Joice", valor: 47 }] });
+    expect(a.sairam).toEqual(["Joice"]);
+    expect(a.pagamentos).toEqual([]);
+  });
 });
