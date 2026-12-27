@@ -1,16 +1,10 @@
 "use client";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Bell, BookOpen, Receipt, Footprints, Check, Star, Loader2, Play, ListChecks } from "lucide-react";
 import { ContaNoCelular } from "./ContaNoCelular";
+import { useChamado } from "./useChamado";
 import { IconeInstagram, LogoCasa } from "./TenantTema";
-
-type Estado =
-  | { fase: "livre" }
-  | { fase: "enviando"; tipo: "garcom" | "conta" }
-  | { fase: "aberto"; id: string; tipo: "garcom" | "conta" }
-  | { fase: "a_caminho"; id: string; tipo: "garcom" | "conta"; garcom: string | null }
-  | { fase: "atendido"; tipo: "garcom" | "conta" };
 
 type Props = {
   tenant: { nome: string; slug: string; logo_url: string | null; instagram: string | null; google_review_url: string | null };
@@ -18,117 +12,12 @@ type Props = {
   temReels?: boolean;
 };
 
-const chave = (token: string) => `chamado:${token}`;
-function lerSalvo(token: string): { id: string; tipo: "garcom" | "conta" } | null {
-  try {
-    const v = sessionStorage.getItem(chave(token));
-    return v ? JSON.parse(v) : null;
-  } catch {
-    return null;
-  }
-}
-function salvar(token: string, v: { id: string; tipo: string } | null) {
-  try {
-    if (v) sessionStorage.setItem(chave(token), JSON.stringify(v));
-    else sessionStorage.removeItem(chave(token));
-  } catch {}
-}
-
 export function MesaCliente({ tenant, mesa, temReels = false }: Props) {
   const [verConta, setVerConta] = useState(false);
-  const [estado, setEstado] = useState<Estado>({ fase: "livre" });
-  const [erro, setErro] = useState<string | null>(null);
   const [avaliar, setAvaliar] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const consultar = useCallback(
-    async (id: string, tipo: "garcom" | "conta") => {
-      try {
-        const r = await fetch(`/api/public/chamado?token=${mesa.token}&id=${id}`, { cache: "no-store" });
-        if (r.status === 404) {
-          salvar(mesa.token, null);
-          setEstado({ fase: "livre" });
-          return;
-        }
-        if (!r.ok) return;
-        const s = (await r.json()) as { status: string; garcom: string | null };
-        if (s.status === "aberto") setEstado({ fase: "aberto", id, tipo });
-        else if (s.status === "a_caminho") setEstado({ fase: "a_caminho", id, tipo, garcom: s.garcom });
-        else {
-          salvar(mesa.token, null);
-          if (s.status === "atendido") {
-            setEstado({ fase: "atendido", tipo });
-            if (tipo === "conta" && tenant.google_review_url) setAvaliar(true);
-            timer.current = setTimeout(() => setEstado({ fase: "livre" }), 6000);
-          } else setEstado({ fase: "livre" });
-        }
-      } catch {
-        /* rede instável: tenta de novo no próximo ciclo */
-      }
-    },
-    [mesa.token, tenant.google_review_url],
-  );
-
-  // retoma um chamado aberto (recarregou a página)
-  useEffect(() => {
-    const s = lerSalvo(mesa.token);
-    if (s) {
-      setEstado({ fase: "aberto", id: s.id, tipo: s.tipo });
-      consultar(s.id, s.tipo);
-    }
-    return () => {
-      if (timer.current) clearTimeout(timer.current);
-    };
-  }, [mesa.token, consultar]);
-
-  // acompanha o chamado a cada 3 s (pausa com a tela apagada)
-  useEffect(() => {
-    if (estado.fase !== "aberto" && estado.fase !== "a_caminho") return;
-    const { id, tipo } = estado;
-    const iv = setInterval(() => {
-      if (document.visibilityState === "visible") consultar(id, tipo);
-    }, 3000);
-    const vis = () => document.visibilityState === "visible" && consultar(id, tipo);
-    document.addEventListener("visibilitychange", vis);
-    return () => {
-      clearInterval(iv);
-      document.removeEventListener("visibilitychange", vis);
-    };
-  }, [estado, consultar]);
-
-  async function chamar(tipo: "garcom" | "conta") {
-    setErro(null);
-    setEstado({ fase: "enviando", tipo });
-    try {
-      const r = await fetch("/api/public/chamado", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ slug: tenant.slug, token: mesa.token, tipo }),
-      });
-      const j = await r.json();
-      if (!r.ok) throw new Error(j.error || "Não foi possível chamar agora.");
-      salvar(mesa.token, { id: j.id, tipo: j.tipo });
-      if ("vibrate" in navigator) navigator.vibrate?.(60);
-      setEstado(j.status === "a_caminho" ? { fase: "a_caminho", id: j.id, tipo: j.tipo, garcom: null } : { fase: "aberto", id: j.id, tipo: j.tipo });
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : "Não foi possível chamar agora.");
-      setEstado({ fase: "livre" });
-    }
-  }
-
-  async function cancelar() {
-    if (estado.fase !== "aberto" && estado.fase !== "a_caminho") return;
-    const id = estado.id;
-    setEstado({ fase: "livre" });
-    salvar(mesa.token, null);
-    await fetch("/api/public/chamado", {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token: mesa.token, id }),
-    }).catch(() => {});
-  }
-
-  const ocupado = estado.fase !== "livre" && estado.fase !== "atendido";
+  const { estado, erro, chamar, cancelar, ocupado } = useChamado(tenant.slug, mesa.token, () => {
+    if (tenant.google_review_url) setAvaliar(true);
+  });
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col px-5 pb-8 pt-[max(2rem,env(safe-area-inset-top))]">

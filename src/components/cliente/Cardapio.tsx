@@ -13,12 +13,14 @@ type Props = {
   mesa: { nome: string; token: string } | null;
   categorias: CategoriaPublica[];
   produtos: ProdutoPublico[];
+  /** há uma barra fixa no pé da tela (chamar garçom): sobra espaço para ela não cobrir o último item */
+  comBarraFixa?: boolean;
 };
 
 const TODOS = "__todos";
 const DESTAQUES = "__destaques";
 
-export function Cardapio({ tenant, mesa, categorias, produtos }: Props) {
+export function Cardapio({ tenant, mesa, categorias, produtos, comBarraFixa = false }: Props) {
   const [aba, setAba] = useState(TODOS);
   const [busca, setBusca] = useState("");
   const [reels, setReels] = useState<{ lista: ProdutoPublico[]; inicio: number } | null>(null);
@@ -62,7 +64,7 @@ export function Cardapio({ tenant, mesa, categorias, produtos }: Props) {
   const voltar = mesa ? `/${tenant.slug}/m/${mesa.token}` : null;
 
   return (
-    <main className="mx-auto min-h-dvh max-w-2xl pb-10">
+    <main className={`mx-auto min-h-dvh max-w-2xl ${comBarraFixa ? "pb-44" : "pb-10"}`}>
       <header className="sticky top-0 z-20 bg-papel/95 px-4 pb-3 pt-[max(.75rem,env(safe-area-inset-top))] backdrop-blur">
         {voltar && (
           <Link href={voltar} className="mb-3 inline-flex items-center gap-1.5 text-sm font-semibold text-grafite">
