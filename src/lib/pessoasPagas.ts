@@ -32,3 +32,51 @@ export function pessoasQuePagaram(c: ContaBase): Set<string> {
 
 /** A pessoa já pagou tudo e saiu da mesa? */
 export const jaPagou = (pagaram: Set<string>, nome: string | null) => !!nome && pagaram.has(chave(nome));
+
+// Mesa que fica aberta dias (balcão): a pessoa paga, vai embora e volta depois com o mesmo nome.
+// Sem isto, o que ela já pagou voltava para a conta junto com o novo, como se fosse cobrar de novo.
+// Regra: o que cada nome pagou cobre os itens mais antigos dele primeiro (os pedidos já vêm em ordem
+// de horário). Item coberto inteiro sai da conta; o que sobrar de pagamento abate do que está aberto.
+
+/** Conta só com o que está em aberto: itens já pagos saem e o pagamento já usado neles também. */
+export function contaEmAberto<
+  I extends ItemConta,
+  P extends { itens: I[] },
+  G extends { valor: number; cliente: string | null },
+>(c: { pedidos: P[]; pagamentos: G[] }): { pedidos: P[]; pagamentos: G[]; sairam: string[] } {
+  const pago = new Map<string, number>();
+  for (const pg of c.pagamentos) {
+    if (!pg.cliente) continue;
+    const k = chave(pg.cliente);
+    pago.set(k, r2((pago.get(k) ?? 0) + pg.valor));
+  }
+  const usado = new Map<string, number>();
+  const quitado = new Set<I>();
+  const travou = new Set<string>(); // nome que já tem item não coberto: dali em diante fica tudo aberto
+  for (const p of c.pedidos) for (const i of p.itens) {
+    if (!i.cliente) continue;
+    const k = chave(i.cliente);
+    const tem = pago.get(k) ?? 0;
+    const antes = usado.get(k) ?? 0;
+    const depois = r2(antes + i.preco * i.quantidade);
+    // cobre na ordem até o primeiro item que o pagamento não cobre; dele em diante fica em aberto
+    if (tem > 0 && depois <= tem + 0.009 && !travou.has(k)) {
+      quitado.add(i);
+      usado.set(k, depois);
+    } else travou.add(k);
+  }
+  const pedidos = c.pedidos.map((p) => ({ ...p, itens: p.itens.filter((i) => !quitado.has(i)) })).filter((p) => p.itens.length);
+  const abertos = new Set(pedidos.flatMap((p) => p.itens.map((i) => (i.cliente ? chave(i.cliente) : ""))));
+  // tira de cada pagamento o que já foi usado nos itens pagos (os mais antigos primeiro)
+  const resta = new Map(usado);
+  const pagamentos: G[] = [];
+  for (const pg of c.pagamentos) {
+    const k = pg.cliente ? chave(pg.cliente) : null;
+    const gastar = k ? Math.min(resta.get(k) ?? 0, pg.valor) : 0;
+    if (k && gastar > 0) resta.set(k, r2((resta.get(k) ?? 0) - gastar));
+    const valor = r2(pg.valor - gastar);
+    if (valor > 0.009) pagamentos.push({ ...pg, valor });
+  }
+  const sairam = [...new Set(c.pedidos.flatMap((p) => p.itens.filter((i) => quitado.has(i) && !abertos.has(chave(i.cliente!))).map((i) => chave(i.cliente!))))];
+  return { pedidos, pagamentos, sairam };
+}

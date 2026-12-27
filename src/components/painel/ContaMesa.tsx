@@ -1,7 +1,7 @@
 "use client";
 // Conta da mesa: tudo que foi pedido desde que a mesa abriu, com total; e o botão de fechar.
 import { useEffect, useState } from "react";
-import { jaPagou, pessoasQuePagaram } from "@/lib/pessoasPagas";
+import { contaEmAberto } from "@/lib/pessoasPagas";
 import { agruparItens } from "@/lib/agrupar";
 import { ChevronDown, Loader2, Minus, Pencil, Plus, Printer, Receipt, Trash2, Users, Wallet, X } from "lucide-react";
 import { Pagamento, type PixConfig } from "./Pagamento";
@@ -64,16 +64,14 @@ export function ContaMesa({
   const [fechadaCom, setFechadaCom] = useState<number | null>(null);
   const [porPessoa, setPorPessoa] = useState(true);
   const [cobrarDe, setCobrarDe] = useState<{ nome: string | null; valor: number } | null>(null);
-  const todasPartes = dados ? separarPorPessoa(dados) : [];
-  // quem já pagou tudo some da mesa (a comanda dele fecha); só fica um resumo pequeno
-  const pagaram = dados ? pessoasQuePagaram(dados) : new Set<string>();
-  const saiu = (nome: string | null) => jaPagou(pagaram, nome);
-  const partes = todasPartes.filter((x) => !(comPagamento && saiu(x.nome)));
-  const partesPagas = todasPartes.filter((x) => comPagamento && saiu(x.nome));
-  const pedidosAbertos = (dados?.pedidos ?? [])
-    .map((p) => ({ ...p, itens: agruparItens(p.itens.filter((i) => !(comPagamento && saiu(i.cliente)))) }))
-    .filter((p) => p.itens.length);
-  const temNomes = todasPartes.some((p) => p.nome !== null);
+  // o que já foi pago sai da conta (a pessoa que pagou tudo some; se voltar com o mesmo nome,
+  // aparece só o que pediu depois); só fica um resumo pequeno de quem já pagou
+  const aberta = dados && comPagamento ? contaEmAberto(dados) : null;
+  const pedidosEmAberto = aberta ? aberta.pedidos : (dados?.pedidos ?? []);
+  const partes = dados ? separarPorPessoa({ ...dados, pedidos: pedidosEmAberto, pagamentos: aberta ? aberta.pagamentos : dados.pagamentos }) : [];
+  const partesPagas = (aberta?.sairam ?? []).map((nome) => ({ nome }));
+  const pedidosAbertos = pedidosEmAberto.map((p) => ({ ...p, itens: agruparItens(p.itens) }));
+  const temNomes = partes.some((p) => p.nome !== null);
   const verPorPessoa = temNomes && porPessoa;
 
   const carregar = () => api<Conta>(`/api/app/mesas/${mesa.id}/conta`, "GET").then(setDados).catch((e) => setErro(e.message));
@@ -85,8 +83,8 @@ export function ContaMesa({
   // corrigir pedido errado: muda a quantidade ou tira o item; o certo entra por "+ Pedido"
   const [corrigindo, setCorrigindo] = useState(false);
   const [mexendo, setMexendo] = useState<string | null>(null);
-  const itensParaCorrigir = (dados?.pedidos ?? []).flatMap((p) =>
-    p.itens.filter((i) => i.id && !(comPagamento && saiu(i.cliente))).map((i) => ({ ...i, id: i.id!, hora: p.criado_em })),
+  const itensParaCorrigir = pedidosEmAberto.flatMap((p) =>
+    p.itens.filter((i) => i.id).map((i) => ({ ...i, id: i.id!, hora: p.criado_em })),
   );
   async function mudarQuantidade(i: { id: string; nome: string; quantidade: number }, quantidade: number) {
     if (quantidade === 0 && !confirm(`Tirar ${i.quantidade}× ${i.nome} da conta?`)) return;

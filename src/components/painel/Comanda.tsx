@@ -3,7 +3,7 @@
 // O preço mostrado é só referência: o total oficial é calculado no banco.
 // Cada item pode ir no nome de uma pessoa da mesa: na hora da conta dá para cobrar cada um separado.
 import { useEffect, useMemo, useState } from "react";
-import { jaPagou, pessoasQuePagaram } from "@/lib/pessoasPagas";
+import { contaEmAberto } from "@/lib/pessoasPagas";
 import { Loader2, Minus, Plus, Search, Send, UserPlus, Users, X } from "lucide-react";
 import { preco } from "@/lib/format";
 import { api } from "./api";
@@ -44,8 +44,8 @@ export function Comanda({
     api<{ pedidos: { itens: { cliente: string | null; quantidade: number; preco: number }[] }[]; pagamentos?: { valor: number; cliente: string | null }[] }>(`/api/app/mesas/${mesa.id}/conta`, "GET")
       .then((c) => {
         // quem já pagou tudo saiu da mesa: não aparece mais para escolher
-        const pagaram = pessoasQuePagaram({ pedidos: c.pedidos, pagamentos: c.pagamentos ?? [] });
-        const nomes = [...new Set(c.pedidos.flatMap((p) => p.itens.map((i) => i.cliente).filter((n): n is string => !!n && !jaPagou(pagaram, n))))];
+        const aberta = contaEmAberto({ pedidos: c.pedidos, pagamentos: c.pagamentos ?? [] });
+        const nomes = [...new Set(aberta.pedidos.flatMap((p) => p.itens.map((i) => i.cliente).filter((n): n is string => !!n)))];
         if (nomes.length) setPessoas((atual) => [...new Set([...nomes, ...atual])]);
       })
       .catch(() => {});

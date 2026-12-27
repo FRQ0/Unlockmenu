@@ -7,6 +7,7 @@ import { PODE_ATENDER } from "@/lib/staff";
 import { requireFeature } from "@/lib/plans";
 import { contaDaMesa } from "@/lib/pedidos";
 import { agruparItens } from "@/lib/agrupar";
+import { contaEmAberto } from "@/lib/pessoasPagas";
 
 const corpo = z.object({ cliente: z.string().trim().min(1).max(30).nullable().optional() }).strict();
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -15,11 +16,13 @@ export const POST = staffRoute<{ id: string }>(PODE_ATENDER, async ({ supabase, 
   requireFeature(tenant, "pedidos");
   const tableId = uuid.parse(id);
   const { cliente = null } = corpo.parse(await readJson(req));
-  const [conta, { data: mesa }] = await Promise.all([
+  const [contaToda, { data: mesa }] = await Promise.all([
     contaDaMesa(supabase, tenant.id, tableId),
     supabase.from("tables").select("nome").eq("id", tableId).eq("tenant_id", tenant.id).maybeSingle(),
   ]);
   if (!mesa) throw new HttpError(404, "Mesa não encontrada.");
+  // notinha de uma pessoa: só o que ela tem em aberto (o que já pagou antes, na mesma mesa, não volta)
+  const conta = cliente ? contaEmAberto(contaToda) : contaToda;
   // mesmo nome do cartão da conta (exato), para a notinha bater com o que aparece na tela
   const eh = (n: string | null) => !!n && n.trim() === cliente;
   const itens = agruparItens(conta.pedidos.flatMap((p) => p.itens).filter((i) => (cliente ? eh(i.cliente) : true)))

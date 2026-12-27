@@ -7,7 +7,7 @@ import { adminClient } from "@/lib/supabase/admin";
 import { clientIp, hashIp, requireRateLimit } from "@/lib/security";
 import { mesaPublica, tenantPublico } from "@/lib/public-data";
 import { contaDaMesa } from "@/lib/pedidos";
-import { jaPagou, pessoasQuePagaram } from "@/lib/pessoasPagas";
+import { contaEmAberto } from "@/lib/pessoasPagas";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const ref = z.object({ slug: z.string().regex(/^[a-z0-9-]{3,40}$/), token: z.string().regex(/^[a-f0-9]{16,64}$/) }).strict();
@@ -21,13 +21,11 @@ export const GET = handle(async (req) => {
   const mesa = await mesaPublica(tenant.id, q.token);
   if (!mesa) throw new HttpError(404, "Mesa não encontrada.");
 
-  const conta = await contaDaMesa(adminClient(), tenant.id, mesa.id);
-  // quem já pagou tudo saiu da mesa: não aparece para quem abrir a conta depois (igual à conta do garçom)
-  const pagaram = pessoasQuePagaram(conta);
+  // o que já foi pago sai da conta: quem pagou tudo some, e quem voltou com o mesmo nome vê só o novo (igual à conta do garçom)
+  const conta = contaEmAberto(await contaDaMesa(adminClient(), tenant.id, mesa.id));
   const porPessoa = new Map<string, { nome: string; itens: { nome: string; quantidade: number; valor: number }[]; total: number }>();
   for (const p of conta.pedidos)
     for (const i of p.itens) {
-      if (jaPagou(pagaram, i.cliente)) continue;
       const quem = i.cliente?.trim() || "Mesa";
       const g = porPessoa.get(quem) ?? { nome: quem, itens: [], total: 0 };
       const valor = Math.round(i.preco * i.quantidade * 100) / 100;
@@ -41,6 +39,6 @@ export const GET = handle(async (req) => {
     }
   const pessoas = [...porPessoa.values()];
   const total = r2(pessoas.reduce((s, g) => s + g.total, 0));
-  const pago = r2(conta.pagamentos.filter((pg) => !jaPagou(pagaram, pg.cliente)).reduce((s, pg) => s + pg.valor, 0));
+  const pago = r2(conta.pagamentos.reduce((s, pg) => s + pg.valor, 0));
   return json({ mesa: mesa.nome, pessoas, total, pago, falta: Math.max(0, r2(total - pago)) });
 });
