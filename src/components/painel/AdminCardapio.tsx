@@ -6,6 +6,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { ExternalLink, GripVertical, Loader2, Lock, Pencil, Play, Plus, Printer, PrinterCheck, Star, Trash2, Upload, X } from "lucide-react";
 import type { Categoria, Produto } from "@/lib/types";
 import { preco, TAG_NOME } from "@/lib/format";
+import { normalizar } from "@/lib/espeto";
 import { api, enviarMidia } from "./api";
 
 type Props = {
@@ -13,6 +14,8 @@ type Props = {
   produtosIniciais: Produto[];
   recursos: { reels: boolean; combinaCom: boolean };
   linkCardapio: string;
+  /** prato que acaba rápido (ex.: frango assado de domingo): fica fixo no topo para esgotar com um toque */
+  fixoNoTopo?: string;
 };
 
 const TODOS = "__todos";
@@ -30,7 +33,7 @@ function Arrastavel({ id, children }: { id: string; children: (alca: React.React
   );
 }
 
-export function AdminCardapio({ categoriasIniciais, produtosIniciais, recursos, linkCardapio }: Props) {
+export function AdminCardapio({ categoriasIniciais, produtosIniciais, recursos, linkCardapio, fixoNoTopo }: Props) {
   const [categorias, setCategorias] = useState(categoriasIniciais);
   const [produtos, setProdutos] = useState(produtosIniciais);
   // dados novos do servidor (mudança feita em outro aparelho) substituem os da tela
@@ -48,6 +51,7 @@ export function AdminCardapio({ categoriasIniciais, produtosIniciais, recursos, 
 
   const lista = useMemo(() => produtos.filter((p) => catAtiva === TODOS || p.categoria_id === catAtiva), [produtos, catAtiva]);
   const nomeCat = new Map(categorias.map((c) => [c.id, c.nome]));
+  const fixo = fixoNoTopo ? produtos.find((p) => normalizar(p.nome) === normalizar(fixoNoTopo)) : undefined;
 
   async function tentar(fn: () => Promise<void>) {
     setErro(null);
@@ -195,6 +199,29 @@ export function AdminCardapio({ categoriasIniciais, produtosIniciais, recursos, 
         </section>
 
         <section className="min-w-0">
+          {fixo && (
+            <div className={`card mb-4 flex items-center gap-3 border-2 p-3 ${fixo.disponivel ? "border-areia" : "border-estado-vermelho"}`}>
+              <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-pedra">
+                {(fixo.foto_url || fixo.poster_url) && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={(fixo.foto_url || fixo.poster_url)!} alt="" className="h-full w-full object-cover" />
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-grafite">Acaba rápido no domingo</p>
+                <p className="truncate font-bold">{fixo.nome}</p>
+                <p className="text-sm text-grafite">{fixo.disponivel ? "Acabou? Toque em Disponível para esgotar." : "Esgotado: não aparece no delivery."}</p>
+              </div>
+              <button
+                onClick={() => patchProduto(fixo, { disponivel: !fixo.disponivel })}
+                className={`w-32 shrink-0 rounded-xl py-3.5 text-sm font-extrabold uppercase tracking-wide transition active:scale-95 ${
+                  fixo.disponivel ? "bg-estado-verde/15 text-estado-verde" : "bg-estado-vermelho text-white"
+                }`}
+              >
+                {fixo.disponivel ? "Disponível" : "Esgotado"}
+              </button>
+            </div>
+          )}
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={fimArrastoProdutos}>
             <SortableContext items={lista.map((p) => p.id)} strategy={verticalListSortingStrategy}>
               <ul className="space-y-2">

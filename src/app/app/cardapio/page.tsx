@@ -3,6 +3,7 @@ import { PODE_GERIR, staffPage } from "@/lib/staff";
 import { tenantHas } from "@/lib/plans";
 import { PRODUTO_COLS, type Categoria, type Produto } from "@/lib/types";
 import { AdminCardapio } from "@/components/painel/AdminCardapio";
+import { ajustesDelivery } from "@/lib/delivery";
 
 export const metadata: Metadata = { title: "Cardápio" };
 
@@ -18,6 +19,7 @@ export default async function CardapioAdminPage() {
       produtosIniciais={((produtos ?? []) as Produto[]).map((p) => ({ ...p, preco: Number(p.preco), preco_antigo: p.preco_antigo === null ? null : Number(p.preco_antigo) }))}
       recursos={{ reels: tenantHas(tenant, "reels"), combinaCom: tenantHas(tenant, "combina_com") }}
       linkCardapio={`/${tenant.slug}/cardapio`}
+      fixoNoTopo={ajustesDelivery(tenant.slug).domingo}
     />
   );
 }
