@@ -9,6 +9,8 @@ import { preco, TAG_NOME } from "@/lib/format";
 import { normalizar } from "@/lib/espeto";
 import { api, enviarMidia } from "./api";
 
+const ehDomingo = () => new Date().toLocaleDateString("en-US", { timeZone: "America/Sao_Paulo", weekday: "short" }) === "Sun";
+
 type Props = {
   categoriasIniciais: Categoria[];
   produtosIniciais: Produto[];
@@ -199,7 +201,8 @@ export function AdminCardapio({ categoriasIniciais, produtosIniciais, recursos, 
         </section>
 
         <section className="min-w-0">
-          {fixo && (
+          {/* aparece no domingo, e em qualquer dia enquanto estiver esgotado (para lembrar de voltar a vender) */}
+          {fixo && (ehDomingo() || !fixo.disponivel) && (
             <div className={`card mb-4 flex items-center gap-3 border-2 p-3 ${fixo.disponivel ? "border-areia" : "border-estado-vermelho"}`}>
               <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-pedra">
                 {(fixo.foto_url || fixo.poster_url) && (
@@ -210,15 +213,18 @@ export function AdminCardapio({ categoriasIniciais, produtosIniciais, recursos, 
               <div className="min-w-0 flex-1">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-grafite">Acaba rápido no domingo</p>
                 <p className="truncate font-bold">{fixo.nome}</p>
-                <p className="text-sm text-grafite">{fixo.disponivel ? "Acabou? Toque em Disponível para esgotar." : "Esgotado: não aparece no delivery."}</p>
+                <p className={`text-sm font-semibold ${fixo.disponivel ? "text-estado-verde" : "text-estado-vermelho"}`}>
+                  {fixo.disponivel ? "À venda agora." : "Esgotado: o delivery mostra esgotado e o garçom não consegue lançar."}
+                </p>
               </div>
               <button
                 onClick={() => patchProduto(fixo, { disponivel: !fixo.disponivel })}
                 className={`w-32 shrink-0 rounded-xl py-3.5 text-sm font-extrabold uppercase tracking-wide transition active:scale-95 ${
-                  fixo.disponivel ? "bg-estado-verde/15 text-estado-verde" : "bg-estado-vermelho text-white"
+                  fixo.disponivel ? "bg-estado-vermelho text-white" : "bg-estado-verde text-white"
                 }`}
               >
-                {fixo.disponivel ? "Disponível" : "Esgotado"}
+                {/* o botão diz o que ele faz, não como está */}
+                {fixo.disponivel ? "Esgotar" : "Voltar a vender"}
               </button>
             </div>
           )}
