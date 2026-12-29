@@ -93,12 +93,17 @@ export function useChamado(slug: string, token: string, onContaAtendida?: () => 
     setErro(null);
     setEstado({ fase: "enviando", tipo });
     try {
-      const r = await fetch("/api/public/chamado", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ slug, token, tipo }),
-      });
-      const j = await r.json();
+      let r: Response;
+      try {
+        r = await fetch("/api/public/chamado", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ slug, token, tipo }),
+        });
+      } catch {
+        throw new Error("Sem internet agora. Confira o Wi-Fi ou os dados do celular e toque de novo.");
+      }
+      const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || "Não foi possível chamar agora.");
       salvar(token, { id: j.id, tipo: j.tipo });
       if ("vibrate" in navigator) navigator.vibrate?.(60);
@@ -112,13 +117,21 @@ export function useChamado(slug: string, token: string, onContaAtendida?: () => 
   async function cancelar() {
     if (estado.fase !== "aberto" && estado.fase !== "a_caminho") return;
     const id = estado.id;
+    const antes = estado;
+    setErro(null);
     setEstado({ fase: "livre" });
     salvar(token, null);
-    await fetch("/api/public/chamado", {
+    const ok = await fetch("/api/public/chamado", {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ token, id }),
-    }).catch(() => {});
+    }).then((r) => r.ok || r.status === 404).catch(() => false);
+    if (!ok) {
+      // sem internet: o chamado continua aberto para o garçom, então a tela também mostra aberto
+      salvar(token, { id, tipo: antes.tipo });
+      setEstado(antes);
+      setErro("Sem internet: não deu para cancelar. O garçom ainda vê o chamado.");
+    }
   }
 
   const ocupado = estado.fase !== "livre" && estado.fase !== "atendido";

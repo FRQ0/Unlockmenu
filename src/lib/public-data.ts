@@ -46,11 +46,13 @@ type TenantRow = TenantPlano & Omit<TenantPublico, "ativo" | "recursos"> & { mod
 
 export const tenantPublico = cache(async (slug: string): Promise<TenantPublico | null> => {
   if (!/^[a-z0-9-]{3,40}$/.test(slug)) return null;
-  const { data } = await adminClient()
+  const { data, error } = await adminClient()
     .from("tenants")
     .select("id,nome,slug,logo_url,capa_url,cor_primaria,cor_secundaria,instagram,whatsapp,endereco,horarios,google_review_url,modo_atendimento,plano,status,trial_ends_at")
     .eq("slug", slug)
     .maybeSingle();
+  // banco fora do ar não é "página não encontrada": mostra "tente de novo"
+  if (error) throw new Error(`tenantPublico: ${error.message}`);
   if (!data) return null;
   const t = data as TenantRow;
   const cores = tenantHas(t, "cores");
@@ -80,13 +82,14 @@ export const tenantPublico = cache(async (slug: string): Promise<TenantPublico |
 
 export const mesaPublica = cache(async (tenantId: string, token: string): Promise<MesaPublica | null> => {
   if (!/^[a-f0-9]{16,64}$/.test(token)) return null;
-  const { data } = await adminClient()
+  const { data, error } = await adminClient()
     .from("tables")
     .select("id,nome,token_publico")
     .eq("tenant_id", tenantId)
     .eq("token_publico", token)
     .eq("ativa", true)
     .maybeSingle();
+  if (error) throw new Error(`mesaPublica: ${error.message}`);
   return data ? { id: data.id, nome: data.nome, token: data.token_publico } : null;
 });
 

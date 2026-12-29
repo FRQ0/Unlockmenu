@@ -15,7 +15,7 @@ export const POST = handle(async (req) => {
   assertSameOrigin(req);
   const body = chamadoPublico.parse(await readJson(req, 2048));
   const ipHash = hashIp(await clientIp());
-  const [, tenant] = await Promise.all([requireRateLimit(`chamado:ip:${ipHash}`, 20, 300), tenantPublico(body.slug)]);
+  const [, tenant] = await Promise.all([requireRateLimit(`chamado:ip:${ipHash}`, 60, 300), tenantPublico(body.slug)]);
   if (!tenant || !tenant.ativo) throw new HttpError(404, "Atendimento indisponível.");
   const mesa = await mesaPublica(tenant.id, body.token);
   if (!mesa) throw new HttpError(404, "Mesa não encontrada.");
@@ -43,7 +43,8 @@ export const GET = handle(async (req) => {
   const u = new URL(req.url);
   const ref = chamadoPublicoRef.parse({ token: u.searchParams.get("token"), id: u.searchParams.get("id") });
   const ipHash = hashIp(await clientIp());
-  await requireRateLimit(`status:ip:${ipHash}`, 240, 300);
+  // todo mundo no Wi-Fi do bar tem o mesmo IP: o limite é folgado
+  await requireRateLimit(`status:ip:${ipHash}`, 1200, 300);
   const { data, error } = await adminClient().rpc("status_chamado", { p_token: ref.token, p_call_id: ref.id });
   if (error) throw fromDbError(error);
   const s = (Array.isArray(data) ? data[0] : data) as { status: string; tipo: string; garcom: string | null } | undefined;
@@ -55,7 +56,7 @@ export const DELETE = handle(async (req) => {
   assertSameOrigin(req);
   const ref = chamadoPublicoRef.parse(await readJson(req, 1024));
   const ipHash = hashIp(await clientIp());
-  await requireRateLimit(`cancelar:ip:${ipHash}`, 20, 300);
+  await requireRateLimit(`cancelar:ip:${ipHash}`, 60, 300);
   const { error } = await adminClient().rpc("cancelar_chamado", { p_token: ref.token, p_call_id: ref.id });
   if (error) throw fromDbError(error);
   return json({ ok: true });

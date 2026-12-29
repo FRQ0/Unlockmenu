@@ -6,7 +6,6 @@ import { RegistrarSW } from "@/components/painel/RegistrarSW";
 import { AtualizarDados } from "@/components/ui/AtualizarDados";
 import { ImpressoraAutomatica } from "@/components/painel/ImpressoraAutomatica";
 import { AvisoImpressora } from "@/components/painel/AvisoImpressora";
-import { AvisoSemInternet } from "@/components/AvisoSemInternet";
 import { casaDe, ehFabinho } from "@/lib/marcaCasa";
 
 // marca da casa na aba e no ícone (staffPage usa cache: o banco é lido uma vez só por requisição)
@@ -55,7 +54,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         outros={memberships.map((m) => ({ id: m.tenant_id, nome: m.tenant_nome }))}
       />
       <div className="min-w-0 flex-1">
-        <AvisoSemInternet />
         {ativo && tenantHas(tenant, "pedidos") && ["dono", "gerente", "garcom", "cozinha"].includes(membership.papel) && <AvisoImpressora />}
         {ativo ? (
           children

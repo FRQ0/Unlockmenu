@@ -301,4 +301,52 @@ revoke all on function public.pegar_para_imprimir_confirmando(uuid, text, intege
 grant execute on function public.pegar_para_imprimir_confirmando(uuid, text, integer, boolean), public.confirmar_impressao(uuid, uuid[], text),
   public.status_impressora(uuid) to authenticated, service_role;
 
+-- ---------------------------------------------------------------------------
+-- 12) Chamar garçom: o Wi-Fi do bar é um IP só para todo mundo; dois celulares da mesma mesa
+--     chamando juntos recebem o mesmo chamado (antes o segundo via erro)
+-- ---------------------------------------------------------------------------
+create or replace function public.criar_chamado(p_token text, p_tipo public.chamado_tipo_t, p_ip_hash text)
+returns table (id uuid, status public.chamado_status_t, tipo public.chamado_tipo_t, criado_em timestamptz)
+language plpgsql security definer set search_path = public as $$
+declare
+  v_mesa public.tables%rowtype;
+  v_recentes int;
+begin
+  select * into v_mesa from public.tables t where t.token_publico = p_token and t.ativa;
+  if not found then raise exception 'mesa_nao_encontrada' using errcode = 'P0002'; end if;
+  if not app.has_feature(v_mesa.tenant_id, 'chamar_garcom') then
+    raise exception 'estabelecimento_inativo' using errcode = '42501';
+  end if;
+
+  return query
+    select c.id, c.status, c.tipo, c.criado_em from public.calls c
+    where c.table_id = v_mesa.id and c.status in ('aberto', 'a_caminho') limit 1;
+  if found then return; end if;
+
+  select count(*) into v_recentes from public.calls c
+  where c.table_id = v_mesa.id and c.criado_em > now() - interval '5 minutes';
+  if v_recentes >= 3 then raise exception 'muitos_chamados' using errcode = 'P0001'; end if;
+
+  if p_ip_hash is not null then
+    select count(*) into v_recentes from public.calls c
+    where c.tenant_id = v_mesa.tenant_id and c.ip_hash = p_ip_hash and c.criado_em > now() - interval '5 minutes';
+    if v_recentes >= 20 then raise exception 'muitos_chamados' using errcode = 'P0001'; end if;
+  end if;
+
+  perform public.registrar_presenca(p_token);
+
+  begin
+    return query
+      insert into public.calls as c (tenant_id, table_id, tipo, ip_hash)
+      values (v_mesa.tenant_id, v_mesa.id, p_tipo, p_ip_hash)
+      returning c.id, c.status, c.tipo, c.criado_em;
+  exception when unique_violation then
+    return query
+      select c.id, c.status, c.tipo, c.criado_em from public.calls c
+      where c.table_id = v_mesa.id and c.status in ('aberto', 'a_caminho') limit 1;
+  end;
+end $$;
+revoke all on function public.criar_chamado(text, public.chamado_tipo_t, text) from public, anon, authenticated;
+grant execute on function public.criar_chamado(text, public.chamado_tipo_t, text) to service_role;
+
 commit;

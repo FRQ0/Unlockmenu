@@ -26,7 +26,7 @@ export default async function PrivacidadePage({ params }: P) {
         <p className="mt-1">Para chamar o garçom, pedir a conta, ver o cardápio e acompanhar a conta, você não precisa dar nenhum dado pessoal. O garçom pode anotar só o seu primeiro nome no pedido, para dividir a conta.</p>
 
         <h2 className="mt-6 text-base font-bold">No delivery</h2>
-        <p className="mt-1">Pedimos seu nome e, na entrega, o endereço. Usamos só para preparar, entregar e cobrar o pedido. O telefone fica com a gente só porque o pedido chega pelo WhatsApp.</p>
+        <p className="mt-1">Pedimos seu nome, seu telefone e, na entrega, o endereço. Usamos só para preparar, entregar e cobrar o pedido, e o telefone serve para o bar falar com você se faltar alguma informação. Esses dados ficam junto do pedido, nas contas do estabelecimento. Se quiser que apaguem, é só pedir (veja abaixo).</p>
 
         <h2 className="mt-6 text-base font-bold">O que mais fica guardado</h2>
         <p className="mt-1">Para proteger o sistema contra abuso, guardamos uma versão embaralhada do endereço de internet do aparelho (não dá para saber quem é a pessoa por ela) e contamos quantas vezes cada prato é visto. Não vendemos nem passamos seus dados para ninguém fazer propaganda.</p>
