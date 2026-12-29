@@ -437,3 +437,66 @@ select public.t_expect_error($q$update public.nfce_config set ligada = true wher
 select public.t_as('00000000-0000-0000-0000-0000000000a2');
 select public.t_expect_eq($q$select count(*) from public.nfce_config$q$, 0, 'garçom não vê a configuração da nota');
 reset role;
+
+-- ---------------------------------------------------------------------------
+-- 0015: chave por toque, conta que não fecha sozinha, impressão confirmada, desfazer com registro
+-- ---------------------------------------------------------------------------
+reset role;
+insert into public.tables (id, tenant_id, nome) values ('aaaaaaaa-3333-0000-0000-000000000015', 'aaaaaaaa-0000-0000-0000-000000000000', 'Mesa 15');
+set role authenticated;
+select public.t_as('00000000-0000-0000-0000-0000000000a2'); -- garçom A
+select public.t_expect_eq($q$select count(distinct x)::bigint from (
+  select public.criar_pedido('aaaaaaaa-3333-0000-0000-000000000015', '[{"product_id":"aaaaaaaa-2222-0000-0000-000000000002","quantidade":1}]', null, 'cccccccc-0015-0000-0000-000000000001') x
+  union all
+  select public.criar_pedido('aaaaaaaa-3333-0000-0000-000000000015', '[{"product_id":"aaaaaaaa-2222-0000-0000-000000000002","quantidade":1}]', null, 'cccccccc-0015-0000-0000-000000000001')) t$q$, 1, 'mesmo toque duas vezes = um pedido só');
+select public.t_expect_eq($q$select count(*) from public.orders where chave = 'cccccccc-0015-0000-0000-000000000001'$q$, 1, 'só um pedido gravado');
+select public.t_ok($q$select public.criar_pedido('aaaaaaaa-3333-0000-0000-000000000015', '[{"product_id":"aaaaaaaa-2222-0000-0000-000000000002","quantidade":1}]', 'sem chave')$q$, 'tela antiga (sem chave) continua lançando');
+
+-- impressora com confirmação
+select public.t_as('00000000-0000-0000-0000-0000000000a3'); -- cozinha
+select public.t_expect_eq($q$select jsonb_array_length(public.pegar_para_imprimir_confirmando('aaaaaaaa-0000-0000-0000-000000000000', null, 0)->'pedidos')$q$, 2, 'impressora pega os 2 pedidos novos');
+select public.t_expect_eq($q$select jsonb_array_length(public.pegar_para_imprimir_confirmando('aaaaaaaa-0000-0000-0000-000000000000', null, 0)->'pedidos')$q$, 0, 'não pega de novo logo em seguida');
+reset role;
+update public.impressao_pendente set pego_em = now() - interval '2 minutes';
+set role authenticated;
+select public.t_as('00000000-0000-0000-0000-0000000000a3');
+select public.t_expect_eq($q$select jsonb_array_length(public.pegar_para_imprimir_confirmando('aaaaaaaa-0000-0000-0000-000000000000', null, 0)->'pedidos')$q$, 2, 'sem confirmação em 1 minuto: volta para a fila');
+select public.t_expect_eq($q$select public.confirmar_impressao('aaaaaaaa-0000-0000-0000-000000000000', (select array_agg(id) from public.orders where table_id = 'aaaaaaaa-3333-0000-0000-000000000015' and status = 'novo'), null)::bigint$q$, 2, 'computador confirma que imprimiu');
+reset role;
+update public.impressao_pendente set pego_em = now() - interval '2 minutes';
+set role authenticated;
+select public.t_as('00000000-0000-0000-0000-0000000000a3');
+select public.t_expect_eq($q$select jsonb_array_length(public.pegar_para_imprimir_confirmando('aaaaaaaa-0000-0000-0000-000000000000', null, 0)->'pedidos')$q$, 0, 'confirmado não volta para a fila');
+select public.t_expect_eq($q$select case when (public.status_impressora('aaaaaaaa-0000-0000-0000-000000000000')->>'usa')::boolean then 1 else 0 end::bigint$q$, 1, 'salão sabe que a casa usa impressora');
+select public.t_as('00000000-0000-0000-0000-00000000000b');
+select public.t_expect_error($q$select public.status_impressora('aaaaaaaa-0000-0000-0000-000000000000')$q$, 'permissão', 'outra casa não vê a impressora');
+
+-- pagamento com chave
+select public.t_as('00000000-0000-0000-0000-0000000000a2');
+select public.t_expect_eq($q$select (public.registrar_pagamento_mesa('aaaaaaaa-3333-0000-0000-000000000015', '[{"metodo":"pix","valor":10,"chave":"cccccccc-0015-0000-0000-0000000000f1"}]') * 100)::bigint$q$, 1800, 'pix 10 de 28: falta 18');
+select public.t_expect_eq($q$select (public.registrar_pagamento_mesa('aaaaaaaa-3333-0000-0000-000000000015', '[{"metodo":"pix","valor":10,"chave":"cccccccc-0015-0000-0000-0000000000f1"}]') * 100)::bigint$q$, 1800, 'mesmo toque de novo não paga duas vezes');
+select public.t_expect_eq($q$select count(*) from public.pagamentos where chave = 'cccccccc-0015-0000-0000-0000000000f1'$q$, 1, 'só um pagamento gravado');
+select public.t_as('00000000-0000-0000-0000-00000000000a'); -- dono
+select public.t_expect_error($q$select public.registrar_pagamento_mesa('aaaaaaaa-3333-0000-0000-000000000015', '[{"metodo":"dinheiro","valor":50}]')$q$, 'pagamento_maior_que_total', 'dinheiro também não passa do que falta');
+
+-- conta que deve não fecha sozinha quando o QR é lido 3 h depois
+reset role;
+update public.sessions set ultima_atividade = now() - interval '4 hours' where table_id = 'aaaaaaaa-3333-0000-0000-000000000015' and encerrada_em is null;
+select public.t_expect_eq($q$select count(*) from public.sessions where table_id = 'aaaaaaaa-3333-0000-0000-000000000015' and encerrada_em is null
+  and id = public.registrar_presenca((select token_publico from public.tables where id = 'aaaaaaaa-3333-0000-0000-000000000015'))$q$, 1, 'QR lido 4 h depois continua na mesma conta (ainda deve)');
+select public.t_expect_eq($q$select count(*) from public.sessions where table_id = 'aaaaaaaa-3333-0000-0000-000000000015' and encerrada_em is null$q$, 1, 'uma conta aberta só');
+
+-- desfazer com registro; depois de fechada, só dono/gerente
+set role authenticated;
+select public.t_as('00000000-0000-0000-0000-0000000000a2');
+select public.t_ok($q$select public.estornar_pagamento((select id from public.pagamentos where chave = 'cccccccc-0015-0000-0000-0000000000f1'))$q$, 'garçom desfaz com a mesa aberta');
+reset role;
+select public.t_expect_eq($q$select count(*) from public.audit_log where acao = 'pagamento_desfeito'$q$, 1, 'desfazer fica registrado');
+set role authenticated;
+select public.t_as('00000000-0000-0000-0000-0000000000a2');
+select public.t_ok($q$select public.registrar_pagamento_mesa('aaaaaaaa-3333-0000-0000-000000000015', '[{"metodo":"pix","valor":28,"chave":"cccccccc-0015-0000-0000-0000000000f2"}]')$q$, 'paga tudo');
+select public.t_ok($q$select public.fechar_conta('aaaaaaaa-3333-0000-0000-000000000015')$q$, 'fecha a conta');
+select public.t_expect_error($q$select public.estornar_pagamento((select id from public.pagamentos where chave = 'cccccccc-0015-0000-0000-0000000000f2'))$q$, 'pagamento_nao_encontrado', 'garçom não desfaz depois de fechada');
+select public.t_as('00000000-0000-0000-0000-00000000000a');
+select public.t_ok($q$select public.estornar_pagamento((select id from public.pagamentos where chave = 'cccccccc-0015-0000-0000-0000000000f2'))$q$, 'dono desfaz depois de fechada');
+reset role;
