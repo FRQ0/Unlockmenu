@@ -1,14 +1,15 @@
 "use client";
 // Conta da mesa: tudo que foi pedido desde que a mesa abriu, com total; e o botão de fechar.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { contaEmAberto } from "@/lib/pessoasPagas";
 import { agruparItens } from "@/lib/agrupar";
 import { ChevronDown, Loader2, Minus, Pencil, Plus, Printer, Receipt, Trash2, Users, Wallet, X } from "lucide-react";
 import { Pagamento, type PixConfig } from "./Pagamento";
 import { preco } from "@/lib/format";
-import { api } from "./api";
+import { api, novaChave } from "./api";
 
-type Pag = { id: string; metodo: string; valor: number; recebido: number | null; cliente: string | null };
+type Pag = { id: string; metodo: string; valor: number; recebido: number | null; cliente: string | null; criado_em?: string; por?: string | null };
+const hora = (s?: string) => (s ? new Date(s).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" }) : "");
 type Conta = { pedidos: Pedido[]; total: number; pagamentos: Pag[]; pago: number; falta: number };
 const NOME_METODO: Record<string, string> = { pix: "Pix", debito: "Débito", credito: "Crédito", dinheiro: "Dinheiro" };
 type Pedido = { id: string; status: string; total: number; criado_em: string; itens: { id?: string; nome: string; quantidade: number; preco: number; observacao: string | null; cliente: string | null }[] };
@@ -60,6 +61,8 @@ export function ContaMesa({
   const [dados, setDados] = useState<Conta | null>(null);
   const [pagando, setPagando] = useState(false);
   const [fechando, setFechando] = useState(false);
+  // "Pago na maquininha": mesma chave enquanto tenta de novo (internet caiu), para não lançar duas vezes
+  const chaveMaquininha = useRef<string>(novaChave());
   const [erro, setErro] = useState<string | null>(null);
   const [fechadaCom, setFechadaCom] = useState<number | null>(null);
   const [porPessoa, setPorPessoa] = useState(true);
@@ -145,8 +148,9 @@ export function ContaMesa({
     setFechando(true);
     try {
       // não existe "maquininha" como forma no banco; grava como cartão (crédito) só para o valor fechar
-      if (dados.falta > 0) await api(`/api/app/mesas/${mesa.id}/pagamentos`, "POST", { pagamentos: [{ metodo: "credito", valor: dados.falta }] });
+      if (dados.falta > 0) await api(`/api/app/mesas/${mesa.id}/pagamentos`, "POST", { pagamentos: [{ metodo: "credito", valor: dados.falta, chave: chaveMaquininha.current }] });
       const r = await api<{ total: number }>(`/api/app/mesas/${mesa.id}/fechar`, "POST");
+      chaveMaquininha.current = novaChave();
       setFechadaCom(r.total);
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Erro");
@@ -293,7 +297,10 @@ export function ContaMesa({
                     {partesPagas.length > 0 && <p className="pb-1 text-xs font-semibold text-estado-verde">Já pagaram e saíram da conta: {partesPagas.map((x) => x.nome).join(", ")}</p>}
                     {dados.pagamentos.map((p) => (
                       <p key={p.id} className="flex items-center gap-2">
-                        <span className="flex-1">{NOME_METODO[p.metodo]}{p.cliente ? ` · ${p.cliente}` : ""}{p.recebido ? ` (troco ${preco(p.recebido - p.valor)})` : ""}</span>
+                        <span className="flex-1">
+                          {NOME_METODO[p.metodo]}{p.cliente ? ` · ${p.cliente}` : ""}{p.recebido ? ` (troco ${preco(p.recebido - p.valor)})` : ""}
+                          {p.criado_em && <span className="block text-xs text-grafite">{hora(p.criado_em)}{p.por ? ` · lançado por ${p.por}` : ""}</span>}
+                        </span>
                         <span className="tabular-nums">{preco(p.valor)}</span>
                         <button onClick={() => estornar(p.id)} className="p-1 text-grafite" aria-label="Desfazer pagamento"><X className="h-3.5 w-3.5" /></button>
                       </p>

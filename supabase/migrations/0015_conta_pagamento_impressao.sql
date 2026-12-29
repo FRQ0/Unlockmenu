@@ -277,7 +277,7 @@ end $$;
 -- Para o salão: a impressora está viva? tem pedido que não saiu?
 create or replace function public.status_impressora(p_tenant uuid)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
-declare v_visto timestamptz; v_pendentes int;
+declare v_visto timestamptz; v_pendentes int; v_recentes int;
 begin
   if not app.has_role(p_tenant, '{dono,gerente,garcom,cozinha}') then raise exception 'sem permissão' using errcode = '42501'; end if;
   select max(visto_em) into v_visto from public.impressora_sinal where tenant_id = p_tenant;
@@ -290,7 +290,10 @@ begin
     and (o.impresso_em is null or exists (
       select 1 from public.impressao_pendente ip
       where ip.order_id = o.id and ip.confirmado_em is null and ip.pego_em < now() - interval '90 seconds'));
-  return jsonb_build_object('usa', true, 'visto_em', v_visto, 'pendentes', v_pendentes);
+  -- casa em movimento (pedido nos últimos 30 min): só então "impressora parada" é aviso
+  select count(*) into v_recentes from public.orders o where o.tenant_id = p_tenant and o.criado_em > now() - interval '30 minutes';
+  return jsonb_build_object('usa', true, 'visto_em', v_visto, 'pendentes', v_pendentes, 'recentes', v_recentes,
+    'parada_seg', extract(epoch from (now() - v_visto))::int);
 end $$;
 
 revoke all on function public.pegar_para_imprimir_confirmando(uuid, text, integer, boolean), public.confirmar_impressao(uuid, uuid[], text),

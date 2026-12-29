@@ -43,7 +43,10 @@ export const POST = staffRoute(PODE_ATENDER, async ({ supabase, tenant }, req) =
     });
   }
 
-  const { data, error } = await supabase.rpc("criar_pedido", { p_table: b.table_id, p_itens: itens, p_observacao: b.observacao ?? null });
+  const args = { p_table: b.table_id, p_itens: itens, p_observacao: b.observacao ?? null };
+  let { data, error } = await supabase.rpc("criar_pedido", b.chave ? { ...args, p_chave: b.chave } : args);
+  // banco ainda sem a chave (antes da atualização): lança como antes
+  if (error && b.chave && (error.code === "PGRST202" || error.code === "42883")) ({ data, error } = await supabase.rpc("criar_pedido", args));
   if (error) throw fromDbError(error);
 
   // grava o nome com o espetinho e o preço dele (o banco gravou o preço da jantinha)

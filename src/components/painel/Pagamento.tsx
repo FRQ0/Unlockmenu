@@ -1,22 +1,26 @@
 "use client";
 // Receber pagamento: cartão pelo app InfinitePay (aproximação), Pix (QR com o valor certo), link/QR InfinitePay e dinheiro.
 // Dá para dividir: cada confirmação registra uma parte, até cobrir o total.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { Banknote, Check, Copy, CreditCard, Link2, Loader2, QrCode, Smartphone, X } from "lucide-react";
 import { preco } from "@/lib/format";
 import { pixCopiaECola } from "@/lib/pix";
 import { deeplinkTap } from "@/lib/infinitepay";
-import { api } from "./api";
+import { api, novaChave } from "./api";
 
 export type PixConfig = { chave: string; nome: string; cidade: string } | null;
-export type PagamentoInput = { metodo: "pix" | "debito" | "credito" | "dinheiro"; valor: number; recebido?: number; cobranca_id?: string; cliente?: string };
+export type PagamentoInput = { metodo: "pix" | "debito" | "credito" | "dinheiro"; valor: number; recebido?: number; cobranca_id?: string; cliente?: string; chave?: string };
 export type InfinitePayCfg = { origem: "mesa" | "fichas"; tableId?: string; cliente?: string } | null;
 // Abas: "cartao" cobra de verdade pelo app InfinitePay (ou, escondido, só anota um cartão de outra maquininha)
 type Metodo = "cartao" | "pix" | "link" | "dinheiro";
 
-function numero(s: string) {
-  const n = Number(s.replace(/\./g, "").replace(",", "."));
+/** "12,50", "1.250,00", "12.50" e "1.250" viram o número certo (antes "12.50" virava 1250). */
+export function numero(s: string) {
+  let t = s.trim().replace(/\s|R\$/g, "");
+  if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
+  else if (!/^\d+\.\d{1,2}$/.test(t)) t = t.replace(/\./g, "");
+  const n = Number(t);
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0;
 }
 
@@ -60,6 +64,8 @@ export function Pagamento({
   const [copiado, setCopiado] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  // mesma chave enquanto a pessoa tenta de novo o mesmo pagamento (internet caiu): não lança duas vezes
+  const chave = useRef<string>(novaChave());
 
   useEffect(() => setValorTxt(falta.toFixed(2).replace(".", ",")), [falta]);
   const valor = numero(valorTxt);
@@ -75,8 +81,11 @@ export function Pagamento({
   // sem InfinitePay: o cartão é passado na maquininha do estabelecimento (Stone, Cielo...) e aqui só confirma
   const naMaquininha = !infinitepay || cartaoManual;
   const cobraNoApp = metodo === "cartao" && !naMaquininha;
+  // nunca acima do que falta: o que o cliente deu a mais em dinheiro vai em "Valor entregue" (troco)
+  const passou = valor > falta + 0.009;
   const valido =
     valor > 0 &&
+    !passou &&
     (metodo !== "dinheiro" || !recebidoTxt || recebido >= valor) &&
     (metodo !== "pix" || !!pix || confirmoPix) &&
     (metodo !== "link" || valor >= 1) &&
@@ -139,10 +148,12 @@ export function Pagamento({
       }
       if (metodo === "cartao") {
         // cartão já aprovado em outra maquininha: só anota
-        await onConfirmar({ metodo: cartaoTap, valor });
+        await onConfirmar({ metodo: cartaoTap, valor, chave: chave.current });
+        chave.current = novaChave();
         return;
       }
-      await onConfirmar({ metodo: metodo === "pix" ? "pix" : "dinheiro", valor, ...(metodo === "dinheiro" && recebido > valor ? { recebido } : {}) });
+      await onConfirmar({ metodo: metodo === "pix" ? "pix" : "dinheiro", valor, ...(metodo === "dinheiro" && recebido > valor ? { recebido } : {}), chave: chave.current });
+      chave.current = novaChave();
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Erro ao registrar");
     } finally {
@@ -182,6 +193,7 @@ export function Pagamento({
 
         <label className="rotulo mt-4" htmlFor="valor">Valor desta parte (para dividir, diminua)</label>
         <input id="valor" inputMode="decimal" value={valorTxt} onChange={(e) => setValorTxt(e.target.value)} className="campo text-2xl font-extrabold" />
+        {passou && <p className="mt-1 text-sm font-semibold text-estado-vermelho">Passa do que falta ({preco(falta)}). Se o cliente deu mais em dinheiro, coloque no campo do troco.</p>}
 
         {metodo === "pix" &&
           (pix ? (

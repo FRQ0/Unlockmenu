@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 type Item = { nome: string; quantidade: number; observacao: string | null; cliente?: string | null };
-export type PedidoJob = { tipo?: undefined; area?: string; mesa: string; criado_em: string; garcom: string | null; observacao: string | null; itens: Item[] };
+export type PedidoJob = { tipo?: undefined; id?: string; area?: string; mesa: string; criado_em: string; garcom: string | null; observacao: string | null; itens: Item[] };
 type FichaJob = { tipo: "ficha"; codigo: string; nome: string; criado_em: string; qr: string; n: number; de: number };
 type ContaJob = {
   tipo: "conta"; estabelecimento: string; mesa: string; cliente: string | null;
@@ -44,6 +44,26 @@ export function ImpressoraAutomatica({ nomeEstabelecimento }: { nomeEstabelecime
   const [papel, setPapel] = useState<58 | 80>(80);
   const [imprimindo, setImprimindo] = useState<Job | null>(null);
   const fila = useRef<Job[]>([]);
+  // pedidos já impressos que ainda falta avisar ao servidor (se a internet cair, avisa no próximo ciclo)
+  const aConfirmar = useRef<string[]>([]);
+  const confirmarLigado = useRef(false);
+  const areaRef = useRef("");
+  const [falhas, setFalhas] = useState(0);
+
+  const avisarImpressos = useCallback(async () => {
+    if (!aConfirmar.current.length) return;
+    const ids = aConfirmar.current.splice(0, 50);
+    try {
+      const r = await fetch("/api/app/impressora/confirmar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pedidos: ids, area: areaRef.current || null }),
+      });
+      if (!r.ok && r.status >= 500) throw new Error("falhou");
+    } catch {
+      aConfirmar.current.unshift(...ids);
+    }
+  }, []);
 
   useEffect(() => {
     // atalho do computador pode abrir já com a área: ...?area=Espetos (um atalho por impressora)
@@ -81,11 +101,16 @@ export function ImpressoraAutomatica({ nomeEstabelecimento }: { nomeEstabelecime
     const t = setTimeout(() => {
       window.print();
       window.dispatchEvent(new CustomEvent(EVENTO_IMPRESSO, { detail: new Date().toISOString() }));
+      // saiu para a impressora: avisa o servidor (senão o pedido volta para a fila em 1 minuto)
+      if (!imprimindo.tipo && imprimindo.id && confirmarLigado.current) {
+        aConfirmar.current.push(imprimindo.id);
+        void avisarImpressos();
+      }
       setImprimindo(null);
       setTimeout(imprimirProximo, 300);
     }, 150);
     return () => clearTimeout(t);
-  }, [imprimindo, imprimirProximo]);
+  }, [imprimindo, imprimirProximo, avisarImpressos]);
   const imprimir = useCallback((j: Job) => {
     fila.current.push(j);
     setImprimindo((atual) => atual ?? fila.current.shift() ?? null);
@@ -112,14 +137,23 @@ export function ImpressoraAutomatica({ nomeEstabelecimento }: { nomeEstabelecime
         // a janela que está sendo usada pega na hora; as outras esperam um pouco
         const atraso = document.hasFocus() ? 0 : 8;
         const q = area ? `&area=${encodeURIComponent(area)}&extras=${extras ? 1 : 0}` : "";
-        const r = await fetch(`/api/app/impressora?atraso=${atraso}${q}`, { method: "POST", cache: "no-store" });
-        if (!r.ok) return;
-        const { pedidos, vendas, notas } = (await r.json()) as {
+        areaRef.current = area;
+        await avisarImpressos();
+        const r = await fetch(`/api/app/impressora?atraso=${atraso}${q}&confirmar=1`, { method: "POST", cache: "no-store" });
+        if (!r.ok) {
+          // erro do servidor ou login caiu: mostra o aviso na tela em vez de ficar parado calado
+          setFalhas((f) => f + 1);
+          return;
+        }
+        setFalhas(0);
+        const { pedidos, vendas, notas, confirmar } = (await r.json()) as {
           pedidos: PedidoJob[];
           vendas: { criado_em: string; fichas: { codigo: string; nome: string }[] }[];
           notas: ContaJob[];
+          confirmar?: boolean;
         };
-        pedidos.forEach((p) => imprimir({ area: p.area, mesa: p.mesa, criado_em: p.criado_em, garcom: p.garcom, observacao: p.observacao, itens: p.itens }));
+        confirmarLigado.current = !!confirmar;
+        pedidos.forEach((p) => imprimir({ id: p.id, area: p.area, mesa: p.mesa, criado_em: p.criado_em, garcom: p.garcom, observacao: p.observacao, itens: p.itens }));
         if (vendas.length) {
           const QRCode = (await import("qrcode")).default;
           for (const v of vendas)
@@ -128,7 +162,8 @@ export function ImpressoraAutomatica({ nomeEstabelecimento }: { nomeEstabelecime
         }
         notas.filter((n) => n?.tipo === "conta").forEach(imprimir);
       } catch {
-        // sem internet: continua na fila do banco, tenta no próximo ciclo
+        // sem internet: continua na fila do banco, tenta no próximo ciclo (e avisa na tela)
+        setFalhas((f) => f + 1);
       } finally {
         ocupado = false;
       }
@@ -143,9 +178,17 @@ export function ImpressoraAutomatica({ nomeEstabelecimento }: { nomeEstabelecime
       document.removeEventListener("visibilitychange", vis);
       window.removeEventListener("focus", vis);
     };
-  }, [ligada, area, extras, imprimir]);
+  }, [ligada, area, extras, imprimir, avisarImpressos]);
 
-  if (!imprimindo) return null;
+  // 3 tentativas seguidas sem resposta (uns 12 s): aviso grande na tela deste computador
+  const aviso =
+    ligada && falhas >= 3 ? (
+      <div role="alert" className="fixed inset-x-0 top-0 z-[80] bg-estado-vermelho px-4 py-3 text-center text-sm font-bold text-white shadow-lg">
+        Impressora sem ligação com o sistema. Confira a internet deste computador. Os pedidos ficam guardados e saem quando voltar.
+      </div>
+    ) : null;
+
+  if (!imprimindo) return aviso;
   const largura = papel === 58 ? "46mm" : "68mm";
   const pagina = <style>{`@media print { @page { size: ${papel}mm auto; margin: 2mm; } }`}</style>;
   const j = imprimindo;
@@ -221,5 +264,10 @@ export function ImpressoraAutomatica({ nomeEstabelecimento }: { nomeEstabelecime
     );
   }
   // direto no <body>: na impressão o resto da página some (sem papel em branco)
-  return createPortal(ticket, document.body);
+  return (
+    <>
+      {aviso}
+      {createPortal(ticket, document.body)}
+    </>
+  );
 }

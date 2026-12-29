@@ -208,6 +208,8 @@ export const pedidoCriar = z
       .min(1)
       .max(50),
     observacao: z.string().trim().max(200).optional(),
+    /** um por toque: o mesmo pedido enviado de novo não sai em dobro */
+    chave: uuid.optional(),
   })
   .strict();
 export const pedidoStatus = z.object({ status: z.enum(["preparando", "pronto", "entregue", "cancelado"]) }).strict();
@@ -219,6 +221,8 @@ const pagamento = z
     recebido: z.number().positive().max(99999.99).optional(),
     cobranca_id: uuid.optional(),
     cliente: z.string().trim().min(1).max(30).optional(),
+    /** um por toque: se a internet cair e a pessoa tocar de novo, o banco não lança duas vezes */
+    chave: uuid.optional(),
   })
   .strict();
 export const vendaFichas = z

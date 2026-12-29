@@ -25,7 +25,7 @@ export function fromDbError(err: { message?: string; code?: string } | null | un
   if (msg.includes("item_invalido")) return new HttpError(400, "Algum item está esgotado ou não existe mais.");
   if (msg.includes("pedido_invalido")) return new HttpError(400, "Pedido inválido.");
   if (msg.includes("pagamento_insuficiente")) return new HttpError(400, "O valor pago não cobre o total.");
-  if (msg.includes("pagamento_maior_que_total")) return new HttpError(400, "O valor passa do total. Para troco, use dinheiro.");
+  if (msg.includes("pagamento_maior_que_total")) return new HttpError(400, "O valor passa do que falta. Se o cliente deu mais em dinheiro, coloque em Recebido para calcular o troco.");
   if (msg.includes("pagamento_invalido")) return new HttpError(400, "Pagamento inválido.");
   if (msg.includes("conta_nao_paga")) return new HttpError(409, "Falta receber o pagamento antes de fechar a conta.");
   if (msg.includes("mesa_sem_conta")) return new HttpError(404, "Esta mesa não tem conta aberta.");

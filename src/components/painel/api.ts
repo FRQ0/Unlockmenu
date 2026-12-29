@@ -1,10 +1,28 @@
 "use client";
+/** Chave aleatória de um toque (pagamento, pedido): repetida, o banco não lança de novo. */
+export function novaChave(): string {
+  try {
+    return crypto.randomUUID();
+  } catch {
+    const h = [...Array(32)].map(() => Math.floor(Math.random() * 16).toString(16)).join("");
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
+  }
+}
+
+export const SEM_INTERNET = "Sem internet agora. Confira o Wi-Fi ou os dados do celular e tente de novo.";
+
 export async function api<T = unknown>(url: string, method: string, body?: unknown): Promise<T> {
-  const r = await fetch(url, {
-    method,
-    headers: body !== undefined ? { "Content-Type": "application/json" } : undefined,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
+  let r: Response;
+  try {
+    r = await fetch(url, {
+      method,
+      headers: body !== undefined ? { "Content-Type": "application/json" } : undefined,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    // "Failed to fetch" / "Load failed": a internet caiu no meio
+    throw new Error(SEM_INTERNET);
+  }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error((j as { error?: string }).error || "Algo deu errado. Tente de novo.");
   return j as T;

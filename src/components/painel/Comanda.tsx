@@ -2,11 +2,11 @@
 // Comanda do garçom: escolhe os pratos da mesa, quantidade e observação, e envia para a cozinha.
 // O preço mostrado é só referência: o total oficial é calculado no banco.
 // Cada item pode ir no nome de uma pessoa da mesa: na hora da conta dá para cobrar cada um separado.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { contaEmAberto } from "@/lib/pessoasPagas";
 import { Loader2, Minus, Plus, Search, Send, UserPlus, Users, X } from "lucide-react";
 import { preco } from "@/lib/format";
-import { api } from "./api";
+import { api, novaChave } from "./api";
 import { nomeCurtoEspeto, opcoesEspeto, pedeEspeto, precoComEspeto } from "@/lib/espeto";
 
 export type ProdutoComanda = { id: string; nome: string; preco: number; categoria_id: string | null; disponivel: boolean };
@@ -34,6 +34,8 @@ export function Comanda({
   const [obsAberta, setObsAberta] = useState<string | null>(null);
   const [obsGeral, setObsGeral] = useState("");
   const [enviando, setEnviando] = useState(false);
+  // o mesmo envio tem sempre a mesma chave: se a internet cair e o garçom tocar de novo, não sai em dobro
+  const chaveEnvio = useRef<string>(novaChave());
   const [erro, setErro] = useState<string | null>(null);
   const [pessoas, setPessoas] = useState<string[]>([]);
   const [pessoa, setPessoa] = useState(""); // sempre pedido de alguém: "" = ainda sem nome escolhido
@@ -106,7 +108,9 @@ export function Comanda({
         table_id: mesa.id,
         itens: escolhidos.map((e) => ({ product_id: e.id, quantidade: e.qtd, ...(e.espeto ? { espeto_id: e.espeto } : {}), ...(e.obs.trim() ? { observacao: e.obs.trim() } : {}), ...(e.quem ? { cliente: e.quem } : {}) })),
         ...(obsGeral.trim() ? { observacao: obsGeral.trim() } : {}),
+        chave: chaveEnvio.current,
       });
+      chaveEnvio.current = novaChave();
       navigator.vibrate?.(80);
       onEnviado();
     } catch (e) {

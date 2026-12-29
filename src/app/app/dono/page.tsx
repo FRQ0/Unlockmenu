@@ -7,8 +7,11 @@ import { tenantHas } from "@/lib/plans";
 import { calcularMetricas, calcularVendas, duracao, inicioPeriodo, type CallRow, type EventRow, type OrderItemRow, type OrderRow } from "@/lib/metricas";
 import { preco } from "@/lib/format";
 import { recebidoPorMetodo } from "@/lib/caixa";
+import { todasLinhas } from "@/lib/todasLinhas";
 import { GraficoHoras } from "@/components/painel/GraficoHoras";
 import { AvisoEstoque } from "@/components/painel/AvisoEstoque";
+import { PagamentosRecentes } from "@/components/painel/PagamentosRecentes";
+import { BaixarPlanilha } from "@/components/painel/BaixarPlanilha";
 
 export const metadata: Metadata = { title: "Painel do dono" };
 
@@ -28,19 +31,19 @@ export default async function DonoPage({ searchParams }: { searchParams: Promise
 
   const comVendas = tenantHas(tenant, "pedidos");
   const comPagamentos = tenantHas(tenant, "fichas") || tenantHas(tenant, "pagamentos");
-  const [{ data: calls }, { data: events }, { data: equipe }, { data: produtos }, { data: orders }, { data: orderItens }, recebido] = await Promise.all([
-    supabase.from("calls").select("table_id,tipo,status,criado_em,aceito_em,atendido_em,atendido_por,aceito_por").eq("tenant_id", tenant.id).gte("criado_em", desde).limit(10000),
+  const [calls, events, { data: equipe }, { data: produtos }, orders, orderItens, recebido] = await Promise.all([
+    todasLinhas(() => supabase.from("calls").select("table_id,tipo,status,criado_em,aceito_em,atendido_em,atendido_por,aceito_por").eq("tenant_id", tenant.id).gte("criado_em", desde).order("id")),
     completo
-      ? supabase.from("events").select("tipo,product_id").eq("tenant_id", tenant.id).gte("criado_em", desde).limit(50000)
-      : Promise.resolve({ data: [] as EventRow[] }),
+      ? todasLinhas(() => supabase.from("events").select("tipo,product_id").eq("tenant_id", tenant.id).gte("criado_em", desde).order("id"))
+      : Promise.resolve([] as EventRow[]),
     supabase.from("memberships").select("user_id,nome").eq("tenant_id", tenant.id),
     supabase.from("products").select("id,nome").eq("tenant_id", tenant.id),
     comVendas
-      ? supabase.from("orders").select("total,status,session_id,criado_em").eq("tenant_id", tenant.id).gte("criado_em", desde).limit(20000)
-      : Promise.resolve({ data: [] as OrderRow[] }),
+      ? todasLinhas(() => supabase.from("orders").select("total,status,session_id,criado_em").eq("tenant_id", tenant.id).gte("criado_em", desde).order("id"))
+      : Promise.resolve([] as OrderRow[]),
     comVendas
-      ? supabase.from("order_items").select("nome,quantidade,preco,orders!inner(criado_em,status)").eq("tenant_id", tenant.id).gte("orders.criado_em", desde).neq("orders.status", "cancelado").limit(50000)
-      : Promise.resolve({ data: [] as OrderItemRow[] }),
+      ? todasLinhas(() => supabase.from("order_items").select("nome,quantidade,preco,orders!inner(criado_em,status)").eq("tenant_id", tenant.id).gte("orders.criado_em", desde).neq("orders.status", "cancelado").order("id"))
+      : Promise.resolve([] as OrderItemRow[]),
     comPagamentos ? recebidoPorMetodo(supabase, tenant.id, desde) : Promise.resolve(null),
   ]);
   const v = calcularVendas((orders ?? []) as OrderRow[], (orderItens ?? []) as unknown as OrderItemRow[]);
@@ -95,6 +98,8 @@ export default async function DonoPage({ searchParams }: { searchParams: Promise
           <p className="mt-2 text-xs text-grafite">Contas das mesas e fichas do caixa já confirmadas.</p>
         </section>
       )}
+      {comPagamentos && tenantHas(tenant, "pagamentos") && <PagamentosRecentes />}
+      {comVendas && <BaixarPlanilha />}
 
       <section className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {tiles.map((t) => (

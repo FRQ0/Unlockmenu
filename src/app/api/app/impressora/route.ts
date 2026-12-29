@@ -11,5 +11,5 @@ export const POST = staffRoute(["dono", "gerente", "garcom", "cozinha"], async (
   const q = new URL(req.url).searchParams;
   const atraso = Math.max(0, Math.min(120, Number(q.get("atraso")) || 0));
   const area = q.get("area")?.trim().slice(0, 20) || null;
-  return json(await pegarParaImprimir(supabase, tenant.id, atraso, area, q.get("extras") === "1"));
+  return json(await pegarParaImprimir(supabase, tenant.id, atraso, area, q.get("extras") === "1", q.get("confirmar") === "1"));
 });
