@@ -278,6 +278,12 @@ export function PainelGarcom({ tenantId, inicial, recursos, alertaMinutos, geren
           {recursos.som && !somOn && (
             <button onClick={ativarSom} className="btn-primario animate-pulsar"><Volume2 className="h-4 w-4" /> {somJaUsado ? "Toque para religar o som" : "Ativar som"}</button>
           )}
+          {/* o som já estava ligado e desligou (sistema atualizou, celular travou o áudio): faixa grande no pé da tela */}
+          {recursos.som && !somOn && somJaUsado && (
+            <button onClick={ativarSom} className="fixed inset-x-0 bottom-0 z-[65] flex items-center justify-center gap-2 bg-estado-vermelho px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-base font-extrabold text-white shadow-lg">
+              <Volume2 className="h-5 w-5" /> O som dos chamados desligou. Toque aqui para ligar de novo.
+            </button>
+          )}
           {recursos.push && pushOn === "nao" && (
             <button onClick={ativarPush} className="btn-secundario"><BellRing className="h-4 w-4" /> Avisar com o app fechado</button>
           )}

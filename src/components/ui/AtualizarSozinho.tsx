@@ -22,7 +22,9 @@ export function AtualizarSozinho() {
 
     function tentar() {
       if (parado || !nova) return;
-      if (telaOcupada({ quietoMs: 15_000, contarFoco: true })) {
+      // celular no bolso (tela apagada): não recarrega escondido, senão o som do garçom desliga sem ninguém ver.
+      // Recarrega quando a pessoa olhar a tela, e aí o aviso de "toque para ligar o som" aparece na hora.
+      if (document.visibilityState !== "visible" || telaOcupada({ quietoMs: 15_000, contarFoco: true })) {
         espera = setTimeout(tentar, 5000);
         return;
       }
