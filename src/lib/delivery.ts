@@ -31,6 +31,7 @@ export const deliveryPedido = z
     cliente: z
       .object({
         nome: txt(60).min(1),
+        telefone: z.string().trim().regex(/^[0-9()+\-\s]{8,20}$/).optional(),
         tipo: z.enum(["entrega", "retirada"]),
         endereco: txt(160).optional(),
         referencia: txt(100).optional(),
@@ -80,6 +81,7 @@ export function observacaoDelivery(ref: string, c: DeliveryPedido["cliente"]): s
     `DELIVERY #${ref}`,
     c.tipo === "entrega" ? "Entrega" : "Retira no local",
     c.nome,
+    c.telefone ? `Tel: ${c.telefone}` : "",
     c.tipo === "entrega" && c.endereco ? c.endereco : "",
     c.tipo === "entrega" && c.referencia ? `Ref: ${c.referencia}` : "",
     c.pagamento + (c.troco ? ` (troco p/ ${c.troco})` : ""),

@@ -71,9 +71,12 @@ export async function GET(req: Request, { params }: Ctx) {
   const cardapio = categorias
     .map((c) => ({
       categoria: c.nome,
+      // esgotado aparece como "Esgotado hoje" no fim da lista (antes sumia sem explicação)
       itens: produtos
-        .filter((p) => p.categoria_id === c.id && p.disponivel)
+        .filter((p) => p.categoria_id === c.id)
+        .sort((a, b) => Number(!a.disponivel) - Number(!b.disponivel))
         .map((p) => ({
+          ...(p.disponivel ? {} : { disponivel: false }),
           nome: p.nome,
           preco: p.preco,
           ...(p.descricao ? { desc: p.descricao } : {}),
@@ -184,6 +187,7 @@ const CORPO = `<header class="topo">
         <label><input type="radio" name="tipo" id="tipo-retirada" value="retirada"> Retirar no local</label>
       </fieldset>
       <label>Seu nome<input id="cli-nome" autocomplete="name" required></label>
+      <label>Seu telefone (WhatsApp)<input id="cli-tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="(34) 99999-9999" required></label>
       <div id="bloco-end">
         <label>Endereço (rua, número e bairro)<input id="cli-end" autocomplete="street-address"></label>
         <label>Ponto de referência (opcional)<input id="cli-ref"></label>
@@ -195,7 +199,7 @@ const CORPO = `<header class="topo">
       <a class="enviar" id="enviar" href="#" target="_blank" rel="noopener">Enviar pedido no WhatsApp</a>
       <p class="nota" id="nota-num"></p>
       <p class="nota" id="nota-sistema" hidden></p>
-      <p class="nota">Seu nome e endereço servem só para preparar e entregar este pedido. <a href="__PRIVACIDADE__" target="_blank" rel="noopener">Como cuidamos dos seus dados</a></p>
+      <p class="nota">Seu nome, telefone e endereço servem só para preparar e entregar este pedido. <a href="__PRIVACIDADE__" target="_blank" rel="noopener">Como cuidamos dos seus dados</a></p>
     </form>
   </div>
 </div>

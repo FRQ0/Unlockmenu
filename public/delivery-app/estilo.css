@@ -109,3 +109,6 @@ form[hidden]{display:none}
 .casa-fabinho .logo{background:transparent;box-shadow:0 4px 14px rgba(0,0,0,.35)}
 .casa-fabinho .cats a.ativo{background:var(--marrom);border-color:var(--marrom)}
 .casa-fabinho .destaque .selo{color:var(--marrom)}
+.item.acabou{opacity:.6}
+.esgotado{color:var(--verm)!important;font-weight:800;font-size:14px!important}
+.feito .numero{font-size:18px}

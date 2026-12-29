@@ -7,6 +7,7 @@ import { after } from "next/server";
 import { HttpError, json, readJson } from "@/lib/http";
 import { ZodError } from "zod";
 import { adminClient } from "@/lib/supabase/admin";
+import { createHash } from "node:crypto";
 import { clientIp, hashIp, requireRateLimit } from "@/lib/security";
 import { tenantPublico } from "@/lib/public-data";
 import { tenantHas, type TenantPlano } from "@/lib/plans";
@@ -33,6 +34,30 @@ export function OPTIONS() {
   return new Response(null, { status: 204, headers: CORS });
 }
 
+/** Pedido só vale vindo da própria página do delivery (o sistema ou o domínio da casa), não de outro site. */
+async function origemPermitida(req: Request, slug: string): Promise<boolean> {
+  const origem = req.headers.get("origin");
+  if (!origem) return true; // sem Origin não é navegador mandando de outro site
+  let host: string;
+  try {
+    host = new URL(origem).host.toLowerCase();
+  } catch {
+    return false;
+  }
+  const proprio = new URL(req.url).host.toLowerCase();
+  const raiz = (process.env.NEXT_PUBLIC_ROOT_DOMAIN ?? "").toLowerCase();
+  if (host === proprio || (raiz && (host === raiz || host.endsWith(`.${raiz}`)))) return true;
+  const { data } = await adminClient().from("tenants").select("dominio_custom").eq("slug", slug).maybeSingle();
+  const dom = (data?.dominio_custom as string | null)?.toLowerCase();
+  return !!dom && (host === dom || host === `www.${dom}`);
+}
+
+/** Mesma ref do mesmo site = mesma chave: o banco não grava o pedido duas vezes nem se chegarem juntos. */
+function chaveDaRef(slug: string, ref: string): string {
+  const h = createHash("sha256").update(`delivery:${slug}:${ref}`).digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
 export async function POST(req: Request) {
   try {
     return await criar(req);
@@ -46,6 +71,7 @@ export async function POST(req: Request) {
 
 async function criar(req: Request) {
   const body = deliveryPedido.parse(await readJson(req, 16 * 1024));
+  if (!(await origemPermitida(req, body.slug))) throw new HttpError(403, "Pedido de fora do site do delivery.");
   const ipHash = hashIp(await clientIp());
   const [, , tenant] = await Promise.all([
     requireRateLimit(`delivery:ip:${ipHash}`, 8, 600),
@@ -73,7 +99,7 @@ async function criar(req: Request) {
     db.from("categories").select("id,nome").eq("tenant_id", tenant.id),
   ]);
   const { ok: itens, faltando } = montarItens(body.itens, (prods ?? []) as never, (cats ?? []) as never);
-  if (faltando.length) return resp({ error: "Alguns itens não existem no sistema.", faltando: faltando.slice(0, 10) }, 400);
+  if (faltando.length) return resp({ error: "Alguns itens acabaram agora. Atualize a página e tire da sacola", faltando: faltando.slice(0, 10) }, 400);
   const taxa = itemTaxa(ajustesDelivery(tenant.slug).taxa, body.cliente.tipo);
   if (taxa) itens.push(taxa); // taxa de entrega conta no caixa como os outros itens
 
@@ -115,10 +141,22 @@ async function criar(req: Request) {
   const total = totalItens(itens);
   const { data: pedido, error: ePed } = await db
     .from("orders")
-    .insert({ tenant_id: tenant.id, table_id: mesa.id, session_id: sessao, observacao, total })
+    .insert({ tenant_id: tenant.id, table_id: mesa.id, session_id: sessao, observacao, total, chave: chaveDaRef(tenant.slug, body.ref) })
     .select("id")
     .single();
+  // dois envios iguais chegaram juntos: o outro já gravou
+  if (ePed?.code === "23505") return resp({ ok: true, repetido: true, total });
+  if (ePed?.code === "PGRST204" || (ePed && /chave/.test(ePed.message ?? ""))) {
+    // banco ainda sem a coluna chave: grava como antes
+    const { data: p2, error: e2 } = await db.from("orders").insert({ tenant_id: tenant.id, table_id: mesa.id, session_id: sessao, observacao, total }).select("id").single();
+    if (e2 || !p2) throw new HttpError(500, "Erro interno. Tente novamente.");
+    return await depoisDoPedido(p2.id as string);
+  }
   if (ePed || !pedido) throw new HttpError(500, "Erro interno. Tente novamente.");
+  return await depoisDoPedido(pedido.id as string);
+
+  async function depoisDoPedido(pedidoId: string) {
+  const pedido = { id: pedidoId };
 
   const cliente = clienteNaConta(body.cliente.nome);
   const { error: eItens } = await db.from("order_items").insert(
@@ -164,4 +202,5 @@ async function criar(req: Request) {
   }
 
   return resp({ ok: true, total, ...(online ? { link_url, pagamento_online: !!link_url } : {}) });
+  }
 }

@@ -15,14 +15,14 @@
   const cats = C.map((c) => ({
     ...c,
     id: slug(c.categoria),
-    itens: c.itens.filter((i) => i.disponivel !== false).map((i) => ({ ...i, id: slug(i.nome) })),
+    itens: c.itens.map((i) => ({ ...i, id: slug(i.nome), esgotado: i.disponivel === false })),
   })).filter((c) => c.itens.length);
   const porId = new Map(cats.flatMap((c) => c.itens.map((i) => [i.id, i])));
 
   // opções de escolha (ex.: jantinha com espeto -> categoria Espetinhos)
   const opcoesDe = (item) => {
     const c = cats.find((x) => x.categoria === item.escolher);
-    return c ? c.itens : [];
+    return c ? c.itens.filter((i) => !i.esgotado) : [];
   };
   const curto = (nome) => nome.replace(/^\s*espetinhos?\s+(de\s+)?/i, "").trim() || nome;
   // preço segue o espetinho escolhido: preço do prato + diferença para o espetinho mais barato
@@ -37,13 +37,14 @@
   // sacola: chave = id do produto (+ "|" + escolha)
   let sacola = {};
   const LS = "delivery-" + ((L.sistemaDoBar && L.sistemaDoBar.slug) || "loja") + "-v1";
-  const campos = ["cli-nome", "cli-end", "cli-ref", "cli-pag", "cli-troco", "cli-obs"];
+  const campos = ["cli-nome", "cli-tel", "cli-end", "cli-ref", "cli-pag", "cli-troco", "cli-obs"].filter((c) => document.getElementById(c));
 
   const linhas = () => Object.entries(sacola).filter(([, q]) => q > 0).map(([k, q]) => {
     const [id, escolha] = k.split("|");
     const item = porId.get(id);
-    if (!item) return null;
+    if (!item || item.esgotado) return null;
     const esp = escolha ? porId.get(escolha) : null;
+    if (esp && esp.esgotado) return null;
     return { k, q, item, esp, preco: precoLinha(item, escolha) };
   }).filter(Boolean);
 
@@ -83,8 +84,9 @@
             <h3>${esc(i.nome)}</h3>
             ${i.desc ? `<p>${esc(i.desc)}</p>` : ""}
             <div class="preco">${real(i.preco)}</div>
+            ${i.esgotado ? `<p class="esgotado">Esgotado hoje</p>` : ""}
           </div>
-          <div class="qtd" data-id="${i.id}"></div>
+          ${i.esgotado ? "" : `<div class="qtd" data-id="${i.id}"></div>`}
         </div>
       </section>`;
   }
@@ -95,15 +97,16 @@
       <section id="${c.id}">
         <h2>${esc(c.categoria)}</h2>
         ${c.itens.map((i) => `
-          <div class="item">
+          <div class="item${i.esgotado ? " acabou" : ""}">
             <div class="info">
               <h3>${esc(i.nome)}</h3>
               ${i.desc ? `<p>${esc(i.desc)}</p>` : ""}
-              ${i.escolher ? `<p>Você escolhe o espetinho.</p>` : ""}
+              ${i.escolher && !i.esgotado ? `<p>Você escolhe o espetinho.</p>` : ""}
               <div class="preco">${real(i.preco)}</div>
+              ${i.esgotado ? `<p class="esgotado">Esgotado hoje</p>` : ""}
             </div>
             ${i.foto ? `<img src="${esc(i.foto)}" alt="" loading="lazy">` : ""}
-            <div class="qtd" data-id="${i.id}"></div>
+            ${i.esgotado ? "" : `<div class="qtd" data-id="${i.id}"></div>`}
           </div>`).join("")}
       </section>`).join("");
   }
@@ -175,6 +178,7 @@
   function problema() {
     if (!linhas().length) return "Escolha pelo menos um item.";
     if (!$("cli-nome").value.trim()) return "Escreva seu nome.";
+    if ($("cli-tel") && L.soSistema && $("cli-tel").value.replace(/\D/g, "").length < 10) return "Escreva seu telefone com DDD, para o bar falar com você se precisar.";
     if ($("tipo-entrega").checked && !$("cli-end").value.trim()) return "Escreva o endereço da entrega.";
     return "";
   }
@@ -183,7 +187,7 @@
   let paraEscolher = null;
   function mais(id) {
     const item = porId.get(id);
-    if (!item) return;
+    if (!item || item.esgotado) return;
     if (item.escolher) {
       paraEscolher = item;
       $("escolha-opcoes").innerHTML = opcoesDe(item).map((o) =>
@@ -206,10 +210,16 @@
   }
   // ref do pedido: muda quando o pedido muda; o sistema do bar não grava a mesma ref duas vezes
   const novaRef = () => Math.random().toString(36).slice(2, 12).padEnd(10, "0");
-  let ref = novaRef();
+  // tentou enviar e não deu certo (internet caiu): a mesma ref vale até um pedido entrar, também se a
+  // página recarregar. Assim o mesmo pedido mandado de novo não entra duas vezes na cozinha.
+  const REF_KEY = LS + "-ref";
+  const refGuardada = () => { try { return sessionStorage.getItem(REF_KEY); } catch { return null; } };
+  let ref = refGuardada() || novaRef();
+  const travarRef = () => { try { sessionStorage.setItem(REF_KEY, ref); } catch {} };
+  const soltarRef = () => { try { sessionStorage.removeItem(REF_KEY); } catch {} ref = novaRef(); };
 
   function mudou() {
-    ref = novaRef();
+    if (!refGuardada()) ref = novaRef();
     desenharQtds();
     if (!$("pedido").hidden) desenharPedido();
     salvar();
@@ -271,6 +281,7 @@
       itens: linhas().map((l) => ({ nome: l.item.nome, qtd: l.q, ...(l.esp ? { espeto: l.esp.nome } : {}) })),
       cliente: {
         nome: $("cli-nome").value.trim(),
+        ...($("cli-tel") && v("cli-tel") ? { telefone: v("cli-tel") } : {}),
         tipo: entrega ? "entrega" : "retirada",
         ...(entrega ? { endereco: v("cli-end"), referencia: v("cli-ref") } : {}),
         pagamento: online ? "online" : $("cli-pag").value,
@@ -289,12 +300,27 @@
     const rotulo = bt.textContent;
     bt.textContent = "Enviando…";
     const nota = $("nota-sistema");
+    travarRef();
+    const corpo = JSON.stringify(corpoPedido());
+    const parar = new AbortController();
+    const prazo = setTimeout(() => parar.abort(), 20000);
     try {
-      const r = await fetch(L.sistemaDoBar.endereco, { method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify(corpoPedido()) });
+      let r;
+      try {
+        r = await fetch(L.sistemaDoBar.endereco, { method: "POST", headers: { "content-type": "text/plain" }, body: corpo, signal: parar.signal });
+      } catch {
+        throw new Error("A internet caiu ou está lenta. Toque de novo para enviar: se o pedido já tiver chegado, ele não entra duas vezes");
+      }
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(String(j.error || "Não deu para enviar o pedido.").replace(/\.$/, "") + (j.faltando ? " (" + j.faltando.join(", ") + ")" : ""));
+      if (!r.ok) {
+        // erro de dados (item acabou etc.): a pessoa vai mudar o pedido, então vale ref nova
+        if (r.status >= 400 && r.status < 500 && r.status !== 429) soltarRef();
+        throw new Error(String(j.error || "Não deu para enviar o pedido.").replace(/\.$/, "") + (j.faltando ? " (" + j.faltando.join(", ") + ")" : ""));
+      }
+      const numero = ref.slice(0, 6).toUpperCase();
       if (j.link_url) { try { sessionStorage.setItem("delivery-link-" + ref, j.link_url); } catch {} }
       const link = j.link_url || (j.repetido ? (() => { try { return sessionStorage.getItem("delivery-link-" + ref); } catch { return null; } })() : null);
+      soltarRef();
       sacola = {};
       salvar();
       desenharQtds();
@@ -304,7 +330,7 @@
         location.href = link;
         return;
       }
-      mostrarFeito(j.pagamento_online === false);
+      mostrarFeito(j.pagamento_online === false, numero);
     } catch (err) {
       $("erro").hidden = false;
       $("erro").textContent = err.message + ".";
@@ -317,17 +343,18 @@
       }
       bt.textContent = rotulo;
     } finally {
+      clearTimeout(prazo);
       enviando = false;
     }
   }
 
-  function mostrarFeito(semLink) {
+  function mostrarFeito(semLink, numero) {
     const num = String(L.whatsapp || "").replace(/\D/g, "");
     $("form").hidden = true;
     $("linhas").innerHTML = "";
     let f = $("feito");
     if (!f) { f = document.createElement("div"); f.id = "feito"; f.className = "feito"; $("form").after(f); }
-    f.innerHTML = `<h3>Pedido recebido!</h3><p>Ele já foi para a cozinha do ${esc(L.nome)}.</p>` +
+    f.innerHTML = `<h3>Pedido recebido!</h3>` + (numero ? `<p class="numero">Pedido nº <b>${esc(numero)}</b></p>` : "") + `<p>Ele já foi para a cozinha do ${esc(L.nome)}.</p>` +
       (semLink ? `<p>O pagamento online não abriu agora. Pague na entrega ou na retirada.</p>` : "") +
       (num ? `<a class="enviar" href="https://wa.me/${num}" target="_blank" rel="noopener">Falar com o bar no WhatsApp</a>` : "");
   }
@@ -370,7 +397,7 @@
     else if (!$("pedido").hidden) fechar("pedido");
   });
 
-  $("form").addEventListener("input", () => { ref = novaRef(); $("erro").hidden = true; desenharPedido(); salvar(); window.claude?.hot?.snapshot?.(estado); });
+  $("form").addEventListener("input", () => { if (!refGuardada()) ref = novaRef(); $("erro").hidden = true; desenharPedido(); salvar(); window.claude?.hot?.snapshot?.(estado); });
   $("form").addEventListener("change", () => { desenharPedido(); salvar(); });
   $("form").addEventListener("submit", (e) => e.preventDefault());
 
