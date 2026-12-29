@@ -27,6 +27,22 @@ export async function rateLimit(chave: string, max: number, janelaSeg: number): 
   return data === true;
 }
 
+/** Só olha o contador, sem somar: já passou do limite nesta janela? */
+export async function limiteEstourado(chave: string, max: number, janelaSeg: number): Promise<boolean> {
+  const { data, error } = await adminClient().from("rate_limits").select("hits,janela_inicio").eq("chave", chave).maybeSingle();
+  if (error) {
+    console.error("[rate-limit]", error.message);
+    return true;
+  }
+  if (!data) return false;
+  return new Date(data.janela_inicio as string).getTime() > Date.now() - janelaSeg * 1000 && Number(data.hits) >= max;
+}
+
+/** Marca deste aparelho: já entrou com PIN nesta casa antes (assinado, não dá para inventar). */
+export function assinaturaAparelho(slug: string): string {
+  return createHmac("sha256", serverEnv.ipHashSecret).update(`aparelho:${slug}`).digest("hex").slice(0, 40);
+}
+
 export async function requireRateLimit(chave: string, max: number, janelaSeg: number) {
   if (!(await rateLimit(chave, max, janelaSeg))) throw new HttpError(429, "Muitas tentativas. Aguarde alguns minutos.");
 }

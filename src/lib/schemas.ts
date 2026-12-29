@@ -118,7 +118,20 @@ export const eventoPublico = z
 const senha = z.string().min(10, "Mínimo de 10 caracteres").max(72);
 export const PAPEIS = ["dono", "gerente", "garcom", "cozinha"] as const;
 
-export const pinFuncionario = z.string().regex(/^[0-9]{4,6}$/, "O PIN precisa ter de 4 a 6 números.");
+/** PIN fácil de adivinhar: 1111, 1234, 4321, 1212, 2580... */
+export function pinFraco(pin: string): boolean {
+  if (/^(\d)\1+$/.test(pin)) return true;
+  const d = [...pin].map(Number);
+  const sobe = d.every((x, i) => i === 0 || x === (d[i - 1] + 1) % 10);
+  const desce = d.every((x, i) => i === 0 || x === (d[i - 1] + 9) % 10);
+  if (sobe || desce) return true;
+  if (pin.length % 2 === 0 && /^(\d\d)\1+$/.test(pin)) return true;
+  return ["2580", "0852", "1004", "2000", "1122", "6969", "1313", "2468", "1357", "102030", "123123", "112233"].includes(pin);
+}
+export const pinFuncionario = z
+  .string()
+  .regex(/^[0-9]{4,6}$/, "O PIN precisa ter de 4 a 6 números.")
+  .refine((p) => !pinFraco(p), "PIN fácil demais (como 1234 ou 1111). Escolha outro.");
 
 // Garçom entra só com PIN (sem e-mail). E-mail e senha ficam opcionais, para quem quiser
 // entrar também por e-mail (ex.: gerente). Precisa de um dos dois jeitos.
@@ -158,7 +171,7 @@ export const loginPin = z
     slug: z.string().regex(/^[a-z0-9-]{3,40}$/),
     pin: z.string().regex(/^[0-9]{4,6}$/),
     // quem a pessoa disse que é na tela de entrar (o dono entra por "Gerente")
-    papel: z.enum(["gerente", "garcom", "cozinha"]).optional(),
+    papel: z.enum(["gerente", "garcom", "cozinha"]),
     turnstile: z.string().max(2048).optional(),
   })
   .strict();
