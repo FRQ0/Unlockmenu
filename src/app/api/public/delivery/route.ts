@@ -139,7 +139,7 @@ async function criar(req: Request) {
   }
 
   const total = totalItens(itens);
-  const { data: pedido, error: ePed } = await db
+  let { data: pedido, error: ePed } = await db
     .from("orders")
     .insert({ tenant_id: tenant.id, table_id: mesa.id, session_id: sessao, observacao, total, chave: chaveDaRef(tenant.slug, body.ref) })
     .select("id")
@@ -148,28 +148,23 @@ async function criar(req: Request) {
   if (ePed?.code === "23505") return resp({ ok: true, repetido: true, total });
   if (ePed?.code === "PGRST204" || (ePed && /chave/.test(ePed.message ?? ""))) {
     // banco ainda sem a coluna chave: grava como antes
-    const { data: p2, error: e2 } = await db.from("orders").insert({ tenant_id: tenant.id, table_id: mesa.id, session_id: sessao, observacao, total }).select("id").single();
-    if (e2 || !p2) throw new HttpError(500, "Erro interno. Tente novamente.");
-    return await depoisDoPedido(p2.id as string);
+    ({ data: pedido, error: ePed } = await db.from("orders").insert({ tenant_id: tenant.id, table_id: mesa.id, session_id: sessao, observacao, total }).select("id").single());
   }
   if (ePed || !pedido) throw new HttpError(500, "Erro interno. Tente novamente.");
-  return await depoisDoPedido(pedido.id as string);
-
-  async function depoisDoPedido(pedidoId: string) {
-  const pedido = { id: pedidoId };
+  const pedidoId = pedido.id as string;
 
   const cliente = clienteNaConta(body.cliente.nome);
   const { error: eItens } = await db.from("order_items").insert(
-    itens.map((i) => ({ tenant_id: tenant.id, order_id: pedido.id, product_id: i.product_id, nome: i.nome, preco: i.preco, quantidade: i.quantidade, observacao: i.observacao, cliente })),
+    itens.map((i) => ({ tenant_id: tenant.id, order_id: pedidoId, product_id: i.product_id, nome: i.nome, preco: i.preco, quantidade: i.quantidade, observacao: i.observacao, cliente })),
   );
   if (eItens) {
-    await db.from("orders").delete().eq("id", pedido.id).eq("tenant_id", tenant.id);
+    await db.from("orders").delete().eq("id", pedidoId).eq("tenant_id", tenant.id);
     throw new HttpError(500, "Erro interno. Tente novamente.");
   }
 
   after(async () => {
     if (tenantHas(plano, "push")) {
-      await enviarPush(tenant.id, { title: `Novo delivery: ${cliente}`, body: "Toque para abrir o painel", url: "/app/garcom", tag: `delivery-${pedido.id}` }, ["dono", "gerente", "garcom"]);
+      await enviarPush(tenant.id, { title: `Novo delivery: ${cliente}`, body: "Toque para abrir o painel", url: "/app/garcom", tag: `delivery-${pedidoId}` }, ["dono", "gerente", "garcom"]);
     }
   });
 
@@ -202,5 +197,4 @@ async function criar(req: Request) {
   }
 
   return resp({ ok: true, total, ...(online ? { link_url, pagamento_online: !!link_url } : {}) });
-  }
 }
