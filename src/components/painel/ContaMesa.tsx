@@ -358,7 +358,13 @@ export function ContaMesa({
                   permiteDinheiro={permiteDinheiro}
                   onPago={() => { setCobrarDe(null); carregar(); }}
                   onConfirmar={async (p) => {
-                    await api(`/api/app/mesas/${mesa.id}/pagamentos`, "POST", { pagamentos: [{ ...p, ...(cobrarDe.nome ? { cliente: cobrarDe.nome } : {}) }] });
+                    try {
+                      await api(`/api/app/mesas/${mesa.id}/pagamentos`, "POST", { pagamentos: [{ ...p, ...(cobrarDe.nome ? { cliente: cobrarDe.nome } : {}) }] });
+                    } catch (e) {
+                      // tela velha (outro celular já recebeu): recarrega a conta para não cobrar de novo
+                      carregar();
+                      throw e;
+                    }
                     setCobrarDe(null);
                     await carregar();
                   }}

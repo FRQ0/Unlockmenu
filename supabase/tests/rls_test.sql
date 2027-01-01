@@ -362,6 +362,15 @@ select public.t_expect_eq($q$select count(*) from public.order_items where clien
 select public.t_expect_error($q$select public.criar_pedido('aaaaaaaa-3333-0000-0000-000000000009', '[{"product_id":"aaaaaaaa-2222-0000-0000-000000000002","quantidade":1,"cliente":"Nome muito comprido que passa de trinta letras"}]')$q$, 'item_invalido', 'nome grande demais é recusado');
 select public.t_ok($q$select public.registrar_pagamento_mesa('aaaaaaaa-3333-0000-0000-000000000009', '[{"metodo":"pix","valor":14,"cliente":"João"}]')$q$, 'João paga a parte dele');
 select public.t_expect_eq($q$select count(*) from public.pagamentos where cliente = 'João' and valor = 14$q$, 1, 'pagamento fica com o nome do cliente');
+-- 0016: quem já pagou tudo não paga de novo, mesmo com a mesa ainda devendo (balcão)
+select public.t_expect_error($q$select public.registrar_pagamento_mesa('aaaaaaaa-3333-0000-0000-000000000009', '[{"metodo":"pix","valor":14,"cliente":"João"}]')$q$, 'pessoa_ja_pagou', 'João não paga duas vezes');
+select public.t_expect_error($q$select public.registrar_pagamento_mesa('aaaaaaaa-3333-0000-0000-000000000009', '[{"metodo":"pix","valor":1,"cliente":" João "}]')$q$, 'pessoa_ja_pagou', 'nem com espaço no nome');
+select public.t_expect_error($q$select public.registrar_pagamento_mesa('aaaaaaaa-3333-0000-0000-000000000009', '[{"metodo":"pix","valor":20,"cliente":"Maria"},{"metodo":"debito","valor":9,"cliente":"Maria"}]')$q$, 'pessoa_ja_pagou', 'Maria não paga mais do que deve (28)');
+select public.t_ok($q$select public.registrar_pagamento_mesa('aaaaaaaa-3333-0000-0000-000000000009', '[{"metodo":"pix","valor":10,"cliente":"Maria"}]')$q$, 'Maria paga parte');
+select public.t_ok($q$select public.registrar_pagamento_mesa('aaaaaaaa-3333-0000-0000-000000000009', '[{"metodo":"debito","valor":18,"cliente":"Maria"}]')$q$, 'Maria paga o resto');
+select public.t_ok($q$select public.criar_pedido('aaaaaaaa-3333-0000-0000-000000000009', '[{"product_id":"aaaaaaaa-2222-0000-0000-000000000002","quantidade":1,"cliente":"João"}]')$q$, 'João volta e pede de novo');
+select public.t_ok($q$select public.registrar_pagamento_mesa('aaaaaaaa-3333-0000-0000-000000000009', '[{"metodo":"pix","valor":14,"cliente":"João"}]')$q$, 'João paga só o novo');
+select public.t_expect_error($q$select public.registrar_pagamento_mesa('aaaaaaaa-3333-0000-0000-000000000009', '[{"metodo":"pix","valor":14,"cliente":"João"}]')$q$, 'pessoa_ja_pagou', 'e não paga o novo duas vezes');
 select public.t_expect_eq($q$select count(*) from public.vender_fichas('[{"product_id":"aaaaaaaa-2222-0000-0000-000000000002","quantidade":2}]', '[{"metodo":"pix","valor":28}]')$q$, 2, 'venda para imprimir na cozinha');
 select public.t_ok($q$select public.mandar_fichas_para_cozinha((select id from public.vendas where total = 28 order by criado_em desc limit 1))$q$, 'caixa manda fichas para a cozinha');
 select public.t_as('00000000-0000-0000-0000-0000000000a3');
